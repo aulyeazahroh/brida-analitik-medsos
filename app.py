@@ -20,14 +20,14 @@ init_db()
 
 # 1. Konfigurasi Halaman
 st.set_page_config(
-    page_title="Analitik Medsos — BRIDA Surabaya",
-    page_icon="📊",
+    page_title="Analitik Medsos — BRIDA Kota Surabaya",
+    page_icon="🍥",
     layout="wide",
     initial_sidebar_state="collapsed"
 )
 
 # Ubah ke True jika ingin menampilkan foto banner_bg.jpg baru; False = latar gelap mulus tanpa garis tepi
-USE_BANNER_IMAGE = False
+USE_BANNER_IMAGE = True
 
 def get_base64_image():
     if not USE_BANNER_IMAGE:
@@ -1436,10 +1436,10 @@ elif st.session_state.active_tab == "sentimen":
 
     with col_db:
         with st.container(border=True):
-            st.subheader("🗄️ Riwayat Analisis (Database SQLite)")
+            st.subheader("🗄️ Riwayat Analisis")
             df_riwayat = ambil_riwayat()
             if not df_riwayat.empty:
-                kolom_tersedia = [c for c in ["komentar", "sentimen", "confidence"] if c in df_riwayat.columns]
+                kolom_tersedia = [c for c in ["komentar", "sentimen"] if c in df_riwayat.columns]
                 df_riwayat_clean = df_riwayat[kolom_tersedia].copy()
                 rename_map = {
                     "komentar": "Komentar",
