@@ -1,0 +1,7 @@
+{
+  "model_name": "TF-IDF (1,2) + Calibrated LinearSVC (De-biased + Negation-Aware)",
+  "accuracy": 0.9568,
+  "macro_f1": 0.8239,
+  "cohen_kappa": 0.8639,
+  "total_samples": 3081
+}
