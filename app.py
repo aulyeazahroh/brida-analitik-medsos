@@ -10,6 +10,7 @@ import os
 import re
 import joblib
 from datetime import datetime
+from scipy.stats import spearmanr, kruskal, chi2_contingency
 from sklearn.feature_extraction.text import TfidfVectorizer, CountVectorizer
 from sklearn.decomposition import NMF
 from database import init_db, simpan_prediksi, ambil_riwayat
@@ -246,6 +247,16 @@ st.markdown("""
         color: #FFFFFF;
     }
 
+    .stat-pill-box {
+        background: rgba(15, 23, 42, 0.88);
+        border: 1px solid rgba(56, 189, 248, 0.25);
+        border-radius: 14px;
+        padding: 10px 14px;
+        margin-top: 8px;
+        font-size: 0.85rem;
+        color: #E2E8F0;
+    }
+
     h1, h2, h3, h4, li, label, .stMarkdown p {
         font-family: 'Outfit', sans-serif !important;
         color: #F8FAFC !important;
@@ -253,7 +264,7 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
-# 4. Pemuatan & Pemrosesan JSON Nested -> df_posts & df_comments
+# 4. Pemuatan & Pemrosesan JSON Nested -> df_posts & df_comments + Ekstraksi Fitur Statistik
 def map_account_from_url(url, owner=""):
     u = f"{str(url).lower()} {str(owner).lower()}"
     if "bridasurabaya" in u:
@@ -270,6 +281,15 @@ def clean_nlp_text(text):
     text = re.sub(r"#\w+", " ", text)
     text = re.sub(r"[^a-zA-Z0-9\s?!.,]", " ", text)
     return re.sub(r"\s+", " ", text).strip()
+
+def get_time_slot(hour):
+    if 6 <= hour < 12:
+        return "Pagi (06–11)"
+    elif 12 <= hour < 15:
+        return "Siang (12–14)"
+    elif 15 <= hour < 19:
+        return "Sore (15–18)"
+    return "Malam (19–05)"
 
 @st.cache_data
 def load_data():
@@ -314,6 +334,8 @@ def load_data():
 
     q_regex = re.compile(r"\?|apakah|bagaimana|gimana|kapan|dimana|di mana|berapa|nanya|tanya|info|syarat|cara|link|tautan", re.I)
     r_regex = re.compile(r"mohon|tolong|saran|harap|semoga|minta|usul|sebaiknya|perlu|ditingkatkan", re.I)
+    cta_regex = re.compile(r"simak|cek|geser|salindia|slide|klik|daftar|kunjungi|ikuti|yuk|mari|selengkapnya|link|bio|komentar|tulis", re.I)
+    info_regex = re.compile(r"\b\d{1,4}\b|januari|februari|maret|april|mei|juni|juli|agustus|september|oktober|november|desember|wib|http|www\.|bit\.ly|s\.id|linktr\.ee", re.I)
 
     for item in raw_items:
         pid = str(item.get("id") or item.get("shortCode") or "")
@@ -322,6 +344,7 @@ def load_data():
         seen_post_ids.add(pid)
 
         instansi, handle = map_account_from_url(item.get("inputUrl", ""), item.get("ownerUsername", ""))
+        owner_uname = str(item.get("ownerUsername") or "").lower().strip()
         raw_likes = item.get("likesCount")
         likes_clean = np.nan if (raw_likes is None or raw_likes == -1) else float(raw_likes)
         comments_cnt = int(item.get("commentsCount") or 0)
@@ -330,6 +353,9 @@ def load_data():
         hashtags = item.get("hashtags") or []
         if not isinstance(hashtags, list):
             hashtags = []
+
+        coauthors = item.get("coauthorProducers") or []
+        is_collab = "Collab" if (len(coauthors) > 0 or (owner_uname and owner_uname != handle)) else "Milik Sendiri"
 
         posts_list.append({
             "post_id": pid,
@@ -341,6 +367,11 @@ def load_data():
             "commentsCount": comments_cnt,
             "eng_raw": (0.0 if np.isnan(likes_clean) else likes_clean) + comments_cnt,
             "caption": caption,
+            "caption_len": len(caption),
+            "hashtag_count": len(hashtags),
+            "info_score": len(info_regex.findall(caption)),
+            "has_cta": "Ada CTA" if cta_regex.search(caption) else "Tanpa CTA",
+            "collab_status": is_collab,
             "hashtags": hashtags
         })
 
@@ -373,6 +404,8 @@ def load_data():
         ts_wib = pd.to_datetime(df_posts["timestamp_utc"], utc=True).dt.tz_convert("Asia/Jakarta")
         df_posts["timestamp_wib"] = ts_wib
         df_posts["bulan"] = ts_wib.dt.strftime("%Y-%m")
+        df_posts["jam_wib"] = ts_wib.dt.hour
+        df_posts["slot_waktu"] = df_posts["jam_wib"].apply(get_time_slot)
         df_posts["eng_pct"] = df_posts.groupby("account")["eng_raw"].rank(pct=True) * 100
 
     df_comments = pd.DataFrame(comments_list)
@@ -383,7 +416,7 @@ def load_data():
 
 df_posts, df_comments = load_data()
 
-# 5. Live TF-IDF + NMF Topic Modeling & UMass Coherence
+# 5. Live TF-IDF + NMF Topic Modeling & Dynamic Keyword-Based Topic Labeling
 ID_STOPWORDS = {
     "yang", "dan", "di", "ke", "dari", "ini", "itu", "untuk", "pada", "dengan", "adalah",
     "sebagai", "dalam", "tidak", "akan", "juga", "atau", "ada", "oleh", "sudah", "saat",
@@ -405,36 +438,37 @@ ID_STOPWORDS = {
     "mendukung", "tingkatkan", "meningkatkan", "pengembangan", "pembangunan", "kerja"
 }
 
-TARGET_LABELS = [
-    "Kebijakan & Policy Brief Jatim",
-    "Kebun Raya Mangrove & Edukasi",
-    "Riset, Inovasi, & Isu Nasional",
-    "INOVBOYO Showcase Surabaya",
-    "IISE 2026 & Pameran Inovasi",
-    "Ucapan Hari Besar & Kelembagaan"
-]
+def infer_topic_label(top_keywords):
+    """
+    Menentukan label topik secara dinamis murni berdasarkan pencocokan kata kunci teratas
+    dari matriks komponen NMF (bukan berdasarkan indeks statis T1-T6).
+    """
+    kw_set = {str(w).lower().strip() for w in top_keywords}
 
-def assign_semantic_topic_label(top_words, used_set):
-    words_set = set(top_words)
-    rules = [
-        ("Kebun Raya Mangrove & Edukasi", ["mangrove", "kebun", "raya", "konservasi", "tanam", "belajar", "alam"]),
-        ("INOVBOYO Showcase Surabaya", ["inovboyo", "kompetisi", "lomba", "inotek", "penghargaan", "karya", "finalis", "showcase"]),
-        ("IISE 2026 & Pameran Inovasi", ["iise", "pameran", "expo", "exhibition", "booth", "teknologi", "kolaborasi"]),
-        ("Kebijakan & Policy Brief Jatim", ["kebijakan", "policy", "brief", "kajian", "regulasi", "rekomendasi", "perda", "forum", "rapat"]),
-        ("Ucapan Hari Besar & Kelembagaan", ["selamat", "memperingati", "merayakan", "hut", "dirgahayu", "ramadan", "idul", "semoga", "mengucapkan"]),
-        ("Riset, Inovasi, & Isu Nasional", ["profesor", "pengukuhan", "kepakaran", "periset", "peneliti", "sains", "nuklir", "antariksa", "hayati", "energi"])
+    keyword_rules = [
+        ({"mangrove", "kebun", "konservasi"}, "Kebun Raya Mangrove & Edukasi Lingkungan"),
+        ({"kebijakan", "poin", "policy", "kabupaten"}, "Kebijakan Publik & POIN Jawa Timur"),
+        ({"selamat", "memperingati", "hari", "mengucapkan"}, "Ucapan Hari Besar & Kelembagaan"),
+        ({"profesor", "pengukuhan", "periset", "majelis"}, "Pengukuhan Periset & Akademik"),
+        ({"teknologi", "laut", "pangan", "riset"}, "Riset Teknologi, Pangan, & Kelautan"),
+        ({"iise", "expo", "pameran", "bsd"}, "IISE 2026 & Pameran Inovasi"),
+        ({"inovboyo", "showcase", "finalis", "innovathon"}, "Kompetisi & Showcase Inovasi Surabaya"),
+        ({"tanaman", "sansevieria", "budidaya", "proyek"}, "Budidaya Tanaman & Proyek Inovasi")
     ]
-    for label, keywords in rules:
-        if label not in used_set and any(k in words_set for k in keywords):
-            used_set.add(label)
-            return label
 
-    for fallback in TARGET_LABELS:
-        if fallback not in used_set:
-            used_set.add(fallback)
-            return fallback
+    best_label = None
+    best_overlap = 0
+    for trigger_words, label_name in keyword_rules:
+        overlap = len(kw_set.intersection(trigger_words))
+        if overlap > best_overlap:
+            best_overlap = overlap
+            best_label = label_name
 
-    return " & ".join([w.title() for w in top_words[:3]])
+    if best_label is not None:
+        return best_label
+
+    top3_title = ", ".join([str(w).title() for w in top_keywords[:3]])
+    return f"Topik: {top3_title}"
 
 def compute_umass_coherence(dtm, components_matrix, top_n=8):
     bin_dtm = (dtm > 0).astype(int)
@@ -488,7 +522,7 @@ def run_topic_modeling_pipeline(captions_series):
     best_k = max(coherence_scores, key=coherence_scores.get)
     return coherence_scores, best_k, models_by_k, feature_names
 
-# 6. Muat Artefak Hybrid ML
+# 6. Muat Artefak Hybrid ML & Klasifikasi Sentimen Negation-Aware
 @st.cache_resource
 def load_ml_model():
     for p in ["sentiment_model.pkl", "assets/sentiment_model.pkl"]:
@@ -516,13 +550,93 @@ def load_ml_artifacts():
 ml_model = load_ml_model()
 model_metrics, df_labeled = load_ml_artifacts()
 
+def klasifikasi_sentimen_hybrid(raw_text):
+    teks_lower = raw_text.lower().strip()
+    cleaned_input = clean_nlp_text(raw_text)
+
+    frasa_negatif_eksplisit = [
+        r"\b(tidak|gak|nggak|ga|tdk|kurang)\s+(sesuai|jelas|ramah|membantu|maksimal|optimal|adil|transparan|respon|merespon|terawat|bersih|nyaman|puas|bermanfaat|berfungsi)\b",
+        r"\b(kecewa|parah|buruk|jelek|lambat|susah|sulit|minim|sepi|telat|ribet|gagal|hoax|bohong|percuma|sia-sia)\b"
+    ]
+    is_question = "?" in teks_lower or bool(re.match(r"^(apakah|bagaimana|gimana|kapan|dimana|di mana|berapa|nanya|tanya|info|cara)\b", teks_lower))
+
+    if not is_question and any(re.search(pat, teks_lower) for pat in frasa_negatif_eksplisit):
+        return "Negatif"
+
+    if ml_model is not None and cleaned_input:
+        hasil = str(ml_model.predict([cleaned_input])[0])
+        if hasil == "Netral" and not is_question:
+            if any(k in teks_lower for k in ["tidak sesuai", "gak sesuai", "nggak sesuai", "tidak jelas", "kurang jelas", "tidak puas"]):
+                return "Negatif"
+        return hasil
+
+    kata_positif = ["bagus", "membantu", "keren", "mantap", "bermanfaat", "inovatif", "informatif", "hebat", "sukses", "inspiratif", "cepat", "jelas", "terbaik", "apresiasi", "dukung", "bangga", "selamat"]
+    if any(k in teks_lower for k in kata_positif):
+        return "Positif"
+    return "Netral"
+
+# Helper Perhitungan Uji Statistik Non-Parametrik Tab 1
+def compute_nonparametric_tests(df_subset):
+    spearman_rows = []
+    fitur_spearman = [
+        ("Panjang Caption (karakter)", "caption_len"),
+        ("Jumlah Hashtag", "hashtag_count"),
+        ("Skor Informasi (angka/tanggal/tautan)", "info_score"),
+        ("Jam Unggah (WIB)", "jam_wib")
+    ]
+    for label_fitur, col_name in fitur_spearman:
+        valid = df_subset[[col_name, "eng_pct"]].dropna()
+        if len(valid) >= 5 and valid[col_name].nunique() > 1:
+            rho, p_val = spearmanr(valid[col_name], valid["eng_pct"])
+            spearman_rows.append({
+                "Fitur": label_fitur,
+                "Spearman rho": round(float(rho), 4),
+                "p-value": f"{p_val:.4e}" if p_val < 0.001 else f"{p_val:.4f}",
+                "Signifikan (α=0.05)": "Ya" if p_val < 0.05 else "Tidak"
+            })
+        else:
+            spearman_rows.append({
+                "Fitur": label_fitur,
+                "Spearman rho": 0.0,
+                "p-value": "N/A",
+                "Signifikan (α=0.05)": "Tidak"
+            })
+
+    kruskal_rows = []
+    faktor_kruskal = [
+        ("Format Konten (Sidecar/Video/Image)", "type"),
+        ("Slot Waktu Unggah", "slot_waktu"),
+        ("Keberadaan CTA", "has_cta"),
+        ("Status Kolaborasi (Milik Sendiri vs Collab)", "collab_status")
+    ]
+    for label_faktor, col_name in faktor_kruskal:
+        valid = df_subset[[col_name, "eng_pct"]].dropna()
+        groups = [grp["eng_pct"].values for _, grp in valid.groupby(col_name) if len(grp) >= 2]
+        if len(groups) >= 2:
+            h_stat, p_val = kruskal(*groups)
+            kruskal_rows.append({
+                "Faktor": label_faktor,
+                "Statistik H": round(float(h_stat), 4),
+                "p-value": f"{p_val:.4e}" if p_val < 0.001 else f"{p_val:.4f}",
+                "Signifikan (α=0.05)": "Ya" if p_val < 0.05 else "Tidak"
+            })
+        else:
+            kruskal_rows.append({
+                "Faktor": label_faktor,
+                "Statistik H": 0.0,
+                "p-value": "N/A",
+                "Signifikan (α=0.05)": "Tidak"
+            })
+
+    return pd.DataFrame(spearman_rows), pd.DataFrame(kruskal_rows)
+
 # Hitung metrik KPI utama
 total_post = len(df_posts)
 total_clean_comments = len(df_comments)
 total_likes_audiens = int(df_posts["likes_clean"].sum()) if not df_posts.empty else 0
 total_akun = df_posts["account"].nunique() if not df_posts.empty else 3
 
-# 7. Hero Banner (Mulus Tanpa Garis Tepi 1px)
+# 7. Hero Banner
 hero_html = f"""
 <!DOCTYPE html>
 <html>
@@ -859,22 +973,51 @@ if st.session_state.active_tab == "performa":
     c_chart1, c_chart2 = st.columns([1.8, 1], gap="medium")
     with c_chart1:
         with st.container(border=True):
-            st.subheader("Tren Median Likes Bulanan (WIB)")
-            df_tren = (
-                df_view.dropna(subset=["likes_clean"])
-                .groupby(["bulan", "account"], as_index=False)["likes_clean"]
-                .median()
-                .sort_values("bulan")
+            st.subheader("Tren Performa Bulanan Antarinstansi (WIB)")
+            mode_tren = st.radio(
+                "Pilih Metrik & Skala Sumbu Y:",
+                options=[
+                    "Median Persentil Engagement (%)",
+                    "Median Likes (Skala Logaritmik)",
+                    "Median Likes (Skala Linear)"
+                ],
+                horizontal=True
             )
-            fig_line = px.line(
-                df_tren, x="bulan", y="likes_clean", color="account", markers=True,
-                color_discrete_map={
-                    "BRIDA Surabaya": "#F43F5E",
-                    "BRIDA Jatim": "#38BDF8",
-                    "BRIN Indonesia": "#34D399"
-                },
-                labels={"bulan": "Bulan (WIB)", "likes_clean": "Median Likes", "account": "Instansi"}
-            )
+
+            color_map_akun = {
+                "BRIDA Surabaya": "#F43F5E",
+                "BRIDA Jatim": "#38BDF8",
+                "BRIN Indonesia": "#34D399"
+            }
+
+            if mode_tren == "Median Persentil Engagement (%)":
+                df_tren = (
+                    df_view.groupby(["bulan", "account"], as_index=False)["eng_pct"]
+                    .median()
+                    .sort_values("bulan")
+                )
+                fig_line = px.line(
+                    df_tren, x="bulan", y="eng_pct", color="account", markers=True,
+                    color_discrete_map=color_map_akun,
+                    labels={"bulan": "Bulan (WIB)", "eng_pct": "Median Persentil Eng (%)", "account": "Instansi"}
+                )
+            else:
+                df_tren = (
+                    df_view.dropna(subset=["likes_clean"])
+                    .groupby(["bulan", "account"], as_index=False)["likes_clean"]
+                    .median()
+                    .sort_values("bulan")
+                )
+                if mode_tren == "Median Likes (Skala Logaritmik)":
+                    df_tren = df_tren[df_tren["likes_clean"] > 0]
+                fig_line = px.line(
+                    df_tren, x="bulan", y="likes_clean", color="account", markers=True,
+                    color_discrete_map=color_map_akun,
+                    labels={"bulan": "Bulan (WIB)", "likes_clean": "Median Likes", "account": "Instansi"}
+                )
+                if mode_tren == "Median Likes (Skala Logaritmik)":
+                    fig_line.update_yaxes(type="log")
+
             fig_line.update_layout(
                 template="plotly_dark",
                 paper_bgcolor="rgba(0,0,0,0)",
@@ -883,10 +1026,11 @@ if st.session_state.active_tab == "performa":
                 xaxis=dict(showgrid=False),
                 yaxis=dict(gridcolor="rgba(255,255,255,0.06)"),
                 margin=dict(t=15, b=10, l=0, r=10),
-                height=320,
+                height=310,
                 legend=dict(orientation="h", y=1.12, x=0, font=dict(color="#F8FAFC"))
             )
             st.plotly_chart(fig_line, use_container_width=True)
+            st.caption("Catatan: Pengambilan data menggunakan metode equal sample size (400 postingan terbaru per instansi), sehingga rentang waktu antarinstansi berbeda sesuai frekuensi unggah masing-masing.")
 
     with c_chart2:
         with st.container(border=True):
@@ -904,7 +1048,7 @@ if st.session_state.active_tab == "performa":
                 plot_bgcolor="rgba(0,0,0,0)",
                 font=dict(color="#F8FAFC", family="Outfit"),
                 margin=dict(t=15, b=10, l=0, r=0),
-                height=320,
+                height=395,
                 legend=dict(
                     orientation="h", y=-0.12, x=0.5, xanchor="center",
                     font=dict(color="#F8FAFC", size=13, family="Outfit")
@@ -924,8 +1068,22 @@ if st.session_state.active_tab == "performa":
         top_posts.columns = ["Instansi", "Format", "Likes", "Komentar", "Persentil Eng (%)", "Bulan", "Ringkasan Caption"]
         st.dataframe(top_posts, use_container_width=True, hide_index=True)
 
+    st.markdown('<div style="height: 16px;"></div>', unsafe_allow_html=True)
+
+    # Panel Uji Statistik Non-Parametrik Tab 1
+    with st.container(border=True):
+        st.subheader("📊 Uji Statistik Non-Parametrik (Signifikansi Faktor Konten)")
+        df_spearman, df_kruskal = compute_nonparametric_tests(df_view)
+        stat_col1, stat_col2 = st.columns(2, gap="medium")
+        with stat_col1:
+            st.markdown("**1. Korelasi Spearman (Fitur Caption vs Persentil Engagement)**")
+            st.dataframe(df_spearman, use_container_width=True, hide_index=True)
+        with stat_col2:
+            st.markdown("**2. Uji Kruskal-Wallis (Beda Performa Antarkelompok)**")
+            st.dataframe(df_kruskal, use_container_width=True, hide_index=True)
+
 # ==============================================================================
-# MODUL 2: TOPIK & HASHTAG (LIVE TF-IDF + NMF, k = 3 s.d. 6)
+# MODUL 2: TOPIK & HASHTAG (LIVE TF-IDF + NMF, DYNAMIC KEYWORD LABELING)
 # ==============================================================================
 elif st.session_state.active_tab == "topik":
     if df_posts.empty:
@@ -976,11 +1134,20 @@ elif st.session_state.active_tab == "topik":
 
     topic_labels = {}
     topic_summary_rows = []
-    used_set = set()
+    used_label_counts = {}
+
     for t_idx in range(selected_k):
         top_word_indices = H_mat[t_idx].argsort()[::-1][:7]
         top_words = [feature_names[i] for i in top_word_indices]
-        semantic_name = assign_semantic_topic_label(top_words, used_set)
+        inferred_name = infer_topic_label(top_words)
+
+        # Jika dua topik berbeda memiliki kemiripan kata kunci sehingga label dasarnya sama, tambahkan pembeda kata kunci teratas
+        if inferred_name in used_label_counts:
+            used_label_counts[inferred_name] += 1
+            semantic_name = f"{inferred_name} ({top_words[0].title()})"
+        else:
+            used_label_counts[inferred_name] = 1
+            semantic_name = inferred_name
 
         label_str = f"T{t_idx + 1} • {semantic_name}"
         topic_labels[t_idx] = label_str
@@ -990,8 +1157,8 @@ elif st.session_state.active_tab == "topik":
             "Kode": f"T{t_idx + 1}",
             "Label Topik Strategis": semantic_name,
             "Kata Kunci Utama": ", ".join(top_words),
-            "Jumlah Post": len(sub_t),
-            "Median Eng (%)": round(float(sub_t["eng_pct"].median()), 1) if not sub_t.empty else 0.0
+            "Jumlah Post": int(len(sub_t)),
+            "Median Persentil Eng (%)": round(float(sub_t["eng_pct"].median()), 1) if not sub_t.empty else 0.0
         })
 
     df_topic_assign["Topik"] = df_topic_assign["topic_idx"].map(topic_labels)
@@ -1088,7 +1255,7 @@ elif st.session_state.active_tab == "sentimen":
 
     s_col1, s_col2 = st.columns([1.2, 1], gap="medium")
     with s_col1:
-        with st.container(border=True, height=495):
+        with st.container(border=True, height=565):
             st.subheader("📊 Distribusi Sentimen Komentar per Instansi (%)")
             if df_labeled is not None and "sentimen" in df_labeled.columns and "account" in df_labeled.columns:
                 df_sent_src = df_labeled.copy()
@@ -1102,6 +1269,7 @@ elif st.session_state.active_tab == "sentimen":
                 )
 
             if not df_sent_src.empty:
+                ct_sent_raw = pd.crosstab(df_sent_src["account"], df_sent_src["sentimen"])
                 ct_sent_pct = pd.crosstab(df_sent_src["account"], df_sent_src["sentimen"], normalize="index") * 100
                 df_sent_melt = ct_sent_pct.reset_index().melt(id_vars="account", var_name="Sentimen", value_name="Persentase")
 
@@ -1119,7 +1287,7 @@ elif st.session_state.active_tab == "sentimen":
                     font=dict(color="#F8FAFC", family="Outfit"),
                     yaxis=dict(range=[0, 105], gridcolor="rgba(255,255,255,0.06)"),
                     margin=dict(t=45, b=10, l=0, r=10),
-                    height=375,
+                    height=370,
                     legend=dict(
                         orientation="h",
                         y=1.13,
@@ -1131,8 +1299,27 @@ elif st.session_state.active_tab == "sentimen":
                 )
                 st.plotly_chart(fig_sent, use_container_width=True)
 
+                # Uji Asosiasi Chi-Square & Cramér's V
+                chi2_stat, p_val_chi2, dof_chi2, _ = chi2_contingency(ct_sent_raw)
+                n_obs = ct_sent_raw.to_numpy().sum()
+                min_dim = min(ct_sent_raw.shape) - 1
+                cramers_v = np.sqrt(chi2_stat / (n_obs * max(min_dim, 1)))
+                p_str = f"{p_val_chi2:.4e}" if p_val_chi2 < 0.001 else f"{p_val_chi2:.4f}"
+                ket_sig = "signifikan secara statistik (α = 0.05)" if p_val_chi2 < 0.05 else "tidak signifikan secara statistik"
+
+                st.markdown(
+                    f"""
+                    <div class="stat-pill-box">
+                        📐 <b>Uji Chi-Square & Cramér's V:</b> 
+                        &chi;&sup2; = <b>{chi2_stat:.2f}</b> (df = {dof_chi2}, p-value = <b>{p_str}</b>) | 
+                        Cramér's V = <b>{cramers_v:.4f}</b> — Proporsi sentimen antarinstansi <b>{ket_sig}</b>.
+                    </div>
+                    """,
+                    unsafe_allow_html=True
+                )
+
     with s_col2:
-        with st.container(border=True, height=495):
+        with st.container(border=True, height=565):
             st.subheader("🙋 Kebutuhan Informasi & Aspirasi Publik")
             if not df_comments.empty:
                 needs_summary = df_comments.groupby("account", as_index=False).agg(
@@ -1143,11 +1330,12 @@ elif st.session_state.active_tab == "sentimen":
                 needs_summary.columns = ["Instansi", "Komentar", "Pertanyaan (%)", "Saran (%)"]
                 st.dataframe(needs_summary, use_container_width=True, hide_index=True)
 
-                st.markdown("**Contoh Pertanyaan Audiens Teratas:**")
+                st.markdown("**Contoh Pertanyaan Audiens Teratas (3 per Instansi):**")
                 top_q = (
                     df_comments[df_comments["is_question"]]
-                    .sort_values(by="likesCount", ascending=False)[["account", "text_raw", "likesCount"]]
-                    .head(4)
+                    .sort_values(by=["account", "likesCount"], ascending=[True, False])
+                    .groupby("account", as_index=False)
+                    .head(3)[["account", "text_raw", "likesCount"]]
                 )
                 top_q.columns = ["Instansi", "Komentar Pertanyaan", "Likes"]
                 st.dataframe(top_q, use_container_width=True, hide_index=True)
@@ -1165,35 +1353,17 @@ elif st.session_state.active_tab == "sentimen":
             )
             if st.button("⚡ Analisis & Simpan ke SQLite", type="primary", use_container_width=True):
                 if input_teks.strip():
-                    cleaned_input = clean_nlp_text(input_teks)
-                    if ml_model is not None and cleaned_input:
-                        hasil = str(ml_model.predict([cleaned_input])[0])
-                        if hasattr(ml_model, "predict_proba"):
-                            proba = float(np.max(ml_model.predict_proba([cleaned_input])))
-                            conf_str = f"{proba*100:.1f}%"
-                        else:
-                            conf_str = "LinearSVC"
-                    else:
-                        teks_lower = input_teks.lower()
-                        kata_negatif = ["kurang", "jarang", "tidak", "gak", "nggak", "buruk", "jelek", "lambat", "susah", "sulit", "kecewa", "parah", "minim", "sepi", "telat", "ribet"]
-                        kata_positif = ["bagus", "membantu", "keren", "mantap", "bermanfaat", "inovatif", "informatif", "hebat", "sukses", "inspiratif", "cepat", "jelas", "terbaik", "apresiasi", "dukung", "bangga"]
-                        if any(k in teks_lower for k in kata_negatif):
-                            hasil = "Negatif"
-                        elif any(k in teks_lower for k in kata_positif):
-                            hasil = "Positif"
-                        else:
-                            hasil = "Netral"
-                        conf_str = "Fallback"
+                    hasil = klasifikasi_sentimen_hybrid(input_teks)
 
                     if hasil == "Negatif":
-                        st.error(f"Hasil Prediksi: **{hasil}** ({conf_str})")
+                        st.error(f"Hasil Prediksi Sentimen: **{hasil}**")
                     elif hasil == "Positif":
-                        st.success(f"Hasil Prediksi: **{hasil}** ({conf_str})")
+                        st.success(f"Hasil Prediksi Sentimen: **{hasil}**")
                     else:
-                        st.info(f"Hasil Prediksi: **{hasil}** ({conf_str})")
+                        st.info(f"Hasil Prediksi Sentimen: **{hasil}**")
 
-                    simpan_prediksi(input_teks, hasil, conf_str)
-                    st.toast(f"Tersimpan: {hasil} ({conf_str})", icon="✅")
+                    simpan_prediksi(input_teks, hasil, "-")
+                    st.toast(f"Tersimpan: {hasil}", icon="✅")
                 else:
                     st.warning("Silakan ketik komentar terlebih dahulu.")
 
@@ -1201,4 +1371,10 @@ elif st.session_state.active_tab == "sentimen":
         with st.container(border=True):
             st.subheader("🗄️ Riwayat Analisis (Database SQLite)")
             df_riwayat = ambil_riwayat()
-            st.dataframe(df_riwayat, use_container_width=True, hide_index=True)
+            if not df_riwayat.empty:
+                kolom_tampil = [c for c in ["komentar", "sentimen"] if c in df_riwayat.columns]
+                df_riwayat_clean = df_riwayat[kolom_tampil].copy()
+                df_riwayat_clean.columns = ["Komentar", "Sentimen"]
+                st.dataframe(df_riwayat_clean, use_container_width=True, hide_index=True)
+            else:
+                st.dataframe(pd.DataFrame(columns=["Komentar", "Sentimen"]), use_container_width=True, hide_index=True)
