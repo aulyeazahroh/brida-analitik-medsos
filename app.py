@@ -25,8 +25,12 @@ st.set_page_config(
     initial_sidebar_state="collapsed"
 )
 
-# 2. Helper Gambar Background Banner (Gambar Terlihat di Area Teks & Memudar ke Bayangan Gelap)
+# Ubah ke True jika ingin menampilkan foto banner_bg.jpg baru; False = latar gelap mulus tanpa garis tepi
+USE_BANNER_IMAGE = False
+
 def get_base64_image():
+    if not USE_BANNER_IMAGE:
+        return None, None
     kandidat_file = [
         "banner_bg.jpg",
         "banner_bg.png",
@@ -44,25 +48,24 @@ def get_base64_image():
 bg_base64, bg_ext = get_base64_image()
 
 if bg_base64:
-    banner_bg_css = f"""
-        background-color: #070D19;
+    banner_layer_css = f"""
         background-image: 
-            linear-gradient(90deg, rgba(7, 13, 25, 0.52) 0%, rgba(7, 13, 25, 0.78) 58%, #070D19 100%),
-            linear-gradient(180deg, rgba(7, 13, 25, 0.30) 0%, rgba(7, 13, 25, 0.85) 100%),
+            linear-gradient(90deg, rgba(7, 13, 25, 0.45) 0%, rgba(7, 13, 25, 0.82) 62%, #070D19 100%),
+            linear-gradient(180deg, #070D19 0%, rgba(7, 13, 25, 0.15) 18%, rgba(7, 13, 25, 0.15) 82%, #070D19 100%),
             url("data:image/{bg_ext};base64,{bg_base64}");
         background-size: cover;
         background-position: center;
         background-repeat: no-repeat;
     """
 else:
-    banner_bg_css = """
+    banner_layer_css = """
         background: 
-            radial-gradient(circle at 22% 50%, rgba(56, 189, 248, 0.16) 0%, transparent 55%),
-            radial-gradient(circle at 85% 50%, rgba(230, 57, 70, 0.14) 0%, transparent 55%),
-            linear-gradient(135deg, #0E172A 0%, #070D19 100%);
+            radial-gradient(circle at 18% 50%, rgba(56, 189, 248, 0.16) 0%, transparent 52%),
+            radial-gradient(circle at 75% 35%, rgba(99, 102, 241, 0.12) 0%, transparent 50%),
+            linear-gradient(135deg, #0F1A2E 0%, #091120 60%, #070D19 100%);
     """
 
-# 3. CSS Tema Modern Dark Navy + Komponen Ringkas
+# 3. CSS Tema Modern Dark Navy
 st.markdown("""
 <style>
     @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@500;700&display=swap');
@@ -203,7 +206,6 @@ st.markdown("""
         border-color: rgba(96, 165, 250, 0.3) !important;
     }
 
-    /* Kartu Evaluasi Model dengan Judul Terang */
     .eval-banner {
         background: linear-gradient(135deg, #0E172A 0%, #152238 100%);
         border: 1px solid rgba(56, 189, 248, 0.25);
@@ -381,7 +383,7 @@ def load_data():
 
 df_posts, df_comments = load_data()
 
-# 5. Live TF-IDF + NMF Topic Modeling & UMass Coherence (Diselaraskan dengan 6 Label Strategis)
+# 5. Live TF-IDF + NMF Topic Modeling & UMass Coherence
 ID_STOPWORDS = {
     "yang", "dan", "di", "ke", "dari", "ini", "itu", "untuk", "pada", "dengan", "adalah",
     "sebagai", "dalam", "tidak", "akan", "juga", "atau", "ada", "oleh", "sudah", "saat",
@@ -520,7 +522,7 @@ total_clean_comments = len(df_comments)
 total_likes_audiens = int(df_posts["likes_clean"].sum()) if not df_posts.empty else 0
 total_akun = df_posts["account"].nunique() if not df_posts.empty else 3
 
-# 7. Hero Banner (Gambar di Area Teks & Memudar Halus ke Bayangan Gelap)
+# 7. Hero Banner (Mulus Tanpa Garis Tepi 1px)
 hero_html = f"""
 <!DOCTYPE html>
 <html>
@@ -593,21 +595,32 @@ hero_html = f"""
         100% {{ box-shadow: 0 0 0 0 rgba(52, 211, 153, 0); }}
     }}
     .hero-card {{
-        {banner_bg_css}
         border-radius: 28px;
-        border: 1px solid rgba(255, 255, 255, 0.08);
+        border: none;
         padding: 46px 44px;
         position: relative;
         overflow: hidden;
-        box-shadow: 0 16px 36px rgba(0, 0, 0, 0.45);
+        background-color: #070D19;
+    }}
+    .hero-card::before {{
+        content: "";
+        position: absolute;
+        inset: -3px;
+        {banner_layer_css}
+        z-index: 0;
+        pointer-events: none;
+    }}
+    .hero-content {{
+        position: relative;
+        z-index: 1;
     }}
     .pill-instansi {{
         display: inline-flex;
         align-items: center;
         gap: 8px;
-        background: rgba(15, 23, 42, 0.55);
+        background: rgba(15, 23, 42, 0.65);
         backdrop-filter: blur(8px);
-        border: 1px solid rgba(255, 255, 255, 0.18);
+        border: 1px solid rgba(255, 255, 255, 0.14);
         padding: 6px 16px;
         border-radius: 999px;
         font-size: 0.76rem;
@@ -627,7 +640,6 @@ hero_html = f"""
         font-weight: 700;
         line-height: 1.18;
         letter-spacing: -0.4px;
-        text-shadow: 0 2px 14px rgba(7, 13, 25, 0.65);
     }}
     .scramble-word {{
         font-family: 'Space Grotesk', sans-serif;
@@ -660,11 +672,13 @@ hero_html = f"""
     </div>
 
     <div class="hero-card">
-        <div class="pill-instansi">
-            <span class="dot-red"></span> ANALITIK MEDIA SOSIAL • BRIDA SURABAYA
-        </div>
-        <div class="hero-title">
-            Membangun masa depan<br>Surabaya lewat <span id="scramble-text" class="scramble-word">brida</span>
+        <div class="hero-content">
+            <div class="pill-instansi">
+                <span class="dot-red"></span> ANALITIK MEDIA SOSIAL • BRIDA SURABAYA
+            </div>
+            <div class="hero-title">
+                Membangun masa depan<br>Surabaya lewat <span id="scramble-text" class="scramble-word">brida</span>
+            </div>
         </div>
     </div>
 
