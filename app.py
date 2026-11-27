@@ -3,7 +3,6 @@ import streamlit.components.v1 as components
 import pandas as pd
 import numpy as np
 import plotly.express as px
-import plotly.graph_objects as go
 import base64
 import json
 import glob
@@ -253,34 +252,33 @@ def load_data():
         "assets/dataset_instagram-scraper_2026-11-27_12-29-09-706.json",
         "assets/dataset_instagram-scraper_2026-11-27_12-32-33-998.json"
     ]
-        found_files = [p for p in kandidat_json if os.path.exists(p) and os.path.getsize(p) > 0]
-if not found_files:
-    found_files = sorted([
-        p for p in glob.glob("**/dataset_instagram-scraper_*.json", recursive=True)
-        if os.path.getsize(p) > 0
-    ])
+    found_files = [p for p in kandidat_json if os.path.exists(p) and os.path.getsize(p) > 0]
+    if not found_files:
+        found_files = sorted([
+            p for p in glob.glob("**/dataset_instagram-scraper_*.json", recursive=True)
+            if os.path.getsize(p) > 0
+        ])
 
-raw_items = []
-for fp in found_files:
-    with open(fp, "r", encoding="utf-8-sig") as f:
-        content = f.read().strip()
-        if not content:
-            continue
-        try:
-            payload = json.loads(content)
-            if isinstance(payload, list):
-                raw_items.extend(payload)
-            elif isinstance(payload, dict):
-                raw_items.append(payload)
-        except json.JSONDecodeError:
-            # Cadangan jika format JSON Lines (1 objek JSON per baris)
-            for line in content.splitlines():
-                line = line.strip()
-                if line:
-                    try:
-                        raw_items.append(json.loads(line))
-                    except json.JSONDecodeError:
-                        pass
+    raw_items = []
+    for fp in found_files:
+        with open(fp, "r", encoding="utf-8-sig") as f:
+            content = f.read().strip()
+            if not content:
+                continue
+            try:
+                payload = json.loads(content)
+                if isinstance(payload, list):
+                    raw_items.extend(payload)
+                elif isinstance(payload, dict):
+                    raw_items.append(payload)
+            except json.JSONDecodeError:
+                for line in content.splitlines():
+                    line = line.strip()
+                    if line:
+                        try:
+                            raw_items.append(json.loads(line))
+                        except json.JSONDecodeError:
+                            pass
 
     admin_handles = {"bridasurabaya", "bridajatim", "brin_indonesia"}
     posts_list = []
@@ -328,7 +326,6 @@ for fp in found_files:
             "info_score": len(info_regex.findall(caption))
         })
 
-        # Ekstrak nested latestComments
         for cm in (item.get("latestComments") or []):
             c_user = str(cm.get("ownerUsername") or "").lower().strip()
             c_text = str(cm.get("text") or "").strip()
@@ -363,7 +360,6 @@ for fp in found_files:
         df_posts["is_weekend"] = ts_wib.dt.dayofweek.isin([5, 6]).astype(int)
         df_posts["slot"] = df_posts["hour"].apply(get_time_slot)
 
-        # Normalisasi persentil intra-akun (0 - 100) agar adil lintas ukuran followers
         df_posts["eng_pct"] = df_posts.groupby("account")["eng_raw"].rank(pct=True) * 100
         df_posts["view_pct"] = df_posts.groupby("account")["views_clean"].rank(pct=True) * 100
 
@@ -386,11 +382,10 @@ ID_STOPWORDS = {
     "jatim", "indonesia", "riset", "inovasi", "daerah", "badan", "nasional", "sobat",
     "halo", "yuk", "mari", "simak", "selengkapnya", "link", "bio", "instagram", "ig",
     "com", "https", "http", "www", "info", "informasi", "bersama", "menjadi", "upaya",
-    "dalam", "rangka", "menggelar", "melaksanakan", "hadir", "ikut", "serta", "cp", "wib"
+    "rangka", "menggelar", "melaksanakan", "hadir", "ikut", "cp", "wib"
 }
 
 def compute_umass_coherence(dtm, feature_names, components_matrix, top_n=8):
-    # Konversi ke matriks biner dokumen-kata
     bin_dtm = (dtm > 0).astype(int)
     doc_freq = np.asarray(bin_dtm.sum(axis=0)).ravel()
     coherences = []
@@ -409,7 +404,7 @@ def compute_umass_coherence(dtm, feature_names, components_matrix, top_n=8):
     return float(np.mean(coherences))
 
 @st.cache_data
-def run_topic_modeling_pipeline(captions_series, accounts_series, bulan_series, eng_pct_series):
+def run_topic_modeling_pipeline(captions_series):
     cleaned_docs = [
         re.sub(r"[^a-zA-Z\s]", " ", clean_nlp_text(c).lower())
         for c in captions_series
@@ -791,7 +786,10 @@ st.markdown('<div class="nav-spacer"></div>', unsafe_allow_html=True)
 # MODUL 1: EKSPLORASI PERFORMA & UJI STATISTIK NON-PARAMETRIK
 # ==============================================================================
 if st.session_state.active_tab == "performa":
-    # Filter Instansi
+    if df_posts.empty:
+        st.error("Data JSON tidak terbaca atau kosong. Pastikan file JSON dataset sudah terunggah di repository.")
+        st.stop()
+
     f_col1, f_col2 = st.columns([1.5, 3.5])
     with f_col1:
         pilih_instansi = st.selectbox(
@@ -867,7 +865,6 @@ if st.session_state.active_tab == "performa":
 
     st.markdown('<div style="height: 16px;"></div>', unsafe_allow_html=True)
 
-    # Sub-bagian Ringkasan Uji Statistik Non-Parametrik
     with st.container(border=True):
         st.subheader("📐 Ringkasan Uji Statistik Non-Parametrik (Target: Persentil Engagement Intra-Akun)")
         st.caption("Karena distribusi interaksi media sosial miring tajam (skewed) dan skala pengikut antar instansi berbeda, evaluasi dilakukan menggunakan uji non-parametrik terhadap skor persentil engagement (`eng_pct`).")
@@ -924,7 +921,6 @@ if st.session_state.active_tab == "performa":
 
     st.markdown('<div style="height: 16px;"></div>', unsafe_allow_html=True)
 
-    # Top 10 Postingan Berdasarkan Persentil Engagement
     with st.container(border=True):
         st.subheader("🏆 Top 10 Postingan dengan Persentil Engagement Tertinggi")
         top_posts = df_view.sort_values(by=["eng_pct", "eng_raw"], ascending=False)[
@@ -938,9 +934,11 @@ if st.session_state.active_tab == "performa":
 # MODUL 2: TOPIK & HASHTAG (LIVE TF-IDF + NMF + UMASS COHERENCE)
 # ==============================================================================
 elif st.session_state.active_tab == "topik":
-    coherence_scores, best_k, models_by_k, feature_names = run_topic_modeling_pipeline(
-        df_posts["caption"], df_posts["account"], df_posts["bulan"], df_posts["eng_pct"]
-    )
+    if df_posts.empty:
+        st.error("Data JSON tidak terbaca atau kosong.")
+        st.stop()
+
+    coherence_scores, best_k, models_by_k, feature_names = run_topic_modeling_pipeline(df_posts["caption"])
 
     ctrl_col1, ctrl_col2 = st.columns([1.2, 2.3], gap="medium")
     with ctrl_col1:
@@ -1033,7 +1031,6 @@ elif st.session_state.active_tab == "topik":
 
     st.markdown('<div style="height: 16px;"></div>', unsafe_allow_html=True)
 
-    # Heatmap Lini Masa Pangsa Topik per Bulan per Akun (%)
     with st.container(border=True):
         st.subheader("🗓️ Lini Masa Pangsa Topik per Bulan per Akun (%)")
         hm_akun = st.selectbox(
@@ -1066,7 +1063,6 @@ elif st.session_state.active_tab == "topik":
 # MODUL 3: SIMULASI SENTIMEN & KEBUTUHAN PUBLIK (HYBRID ML)
 # ==============================================================================
 elif st.session_state.active_tab == "sentimen":
-    # 1. Expander Evaluasi Model Hybrid (IndoRoBERTa -> TF-IDF + LinearSVC)
     with st.expander("📋 Evaluasi Arsitektur Hybrid NLP (IndoRoBERTa Teacher → TF-IDF + LinearSVC Student)", expanded=True):
         if model_metrics:
             m1, m2, m3, m4 = st.columns(4)
@@ -1076,11 +1072,10 @@ elif st.session_state.active_tab == "sentimen":
             m4.metric("Total Korpus Latih", f"{model_metrics['total_samples']:,} Komentar")
             st.caption(f"Teacher Model: `{model_metrics['teacher_model']}` | Student Model: `{model_metrics['student_model']}`")
         else:
-            st.info("Artefak `model_metrics.json` dan `sentiment_model.pkl` belum ditemukan di folder proyek. Jalankan `train_export_model.py` di Google Colab lalu unggah hasilnya ke folder proyek. Saat ini simulasi menggunakan mode cadangan otomatis.")
+            st.info("Artefak `model_metrics.json` dan `sentiment_model.pkl` belum ditemukan. Saat ini simulasi menggunakan mode cadangan otomatis.")
 
     st.markdown('<div style="height: 12px;"></div>', unsafe_allow_html=True)
 
-    # 2. Distribusi Sentimen per Akun (%) + Uji Chi-Square & Cramer's V
     s_col1, s_col2 = st.columns([1.4, 1], gap="medium")
     with s_col1:
         with st.container(border=True):
@@ -1088,7 +1083,6 @@ elif st.session_state.active_tab == "sentimen":
             if df_labeled is not None and "sentimen" in df_labeled.columns and "account" in df_labeled.columns:
                 df_sent_src = df_labeled.copy()
             else:
-                # Fallback klasifikasi cepat pada df_comments jika comments_labeled.csv belum ada
                 df_sent_src = df_comments.copy()
                 neg_kw = ("kurang|jarang|tidak|gak|nggak|buruk|jelek|lambat|susah|sulit|kecewa|parah|minim|sepi|telat|ribet")
                 pos_kw = ("bagus|membantu|keren|mantap|bermanfaat|inovatif|informatif|hebat|sukses|inspiratif|terbaik|apresiasi|dukung|bangga|selamat")
@@ -1097,40 +1091,39 @@ elif st.session_state.active_tab == "sentimen":
                     np.where(df_sent_src["text_raw"].str.lower().str.contains(pos_kw, regex=True), "Positif", "Netral")
                 )
 
-            ct_sent = pd.crosstab(df_sent_src["account"], df_sent_src["sentimen"])
-            ct_sent_pct = pd.crosstab(df_sent_src["account"], df_sent_src["sentimen"], normalize="index") * 100
-            df_sent_melt = ct_sent_pct.reset_index().melt(id_vars="account", var_name="Sentimen", value_name="Persentase")
+            if not df_sent_src.empty:
+                ct_sent = pd.crosstab(df_sent_src["account"], df_sent_src["sentimen"])
+                ct_sent_pct = pd.crosstab(df_sent_src["account"], df_sent_src["sentimen"], normalize="index") * 100
+                df_sent_melt = ct_sent_pct.reset_index().melt(id_vars="account", var_name="Sentimen", value_name="Persentase")
 
-            fig_sent = px.bar(
-                df_sent_melt, x="account", y="Persentase", color="Sentimen", barmode="stack",
-                text=df_sent_melt["Persentase"].round(1).astype(str) + "%",
-                color_discrete_map={"Positif": "#10B981", "Netral": "#64748B", "Negatif": "#E63946"},
-                labels={"account": "Instansi", "Persentase": "Proporsi (%)"}
-            )
-            fig_sent.update_layout(
-                template="plotly_dark",
-                paper_bgcolor="rgba(0,0,0,0)",
-                plot_bgcolor="rgba(0,0,0,0)",
-                font=dict(color="#F8FAFC", family="Outfit"),
-                yaxis=dict(range=[0, 100], gridcolor="rgba(255,255,255,0.06)"),
-                margin=dict(t=15, b=10, l=0, r=10),
-                height=310
-            )
-            st.plotly_chart(fig_sent, use_container_width=True)
+                fig_sent = px.bar(
+                    df_sent_melt, x="account", y="Persentase", color="Sentimen", barmode="stack",
+                    text=df_sent_melt["Persentase"].round(1).astype(str) + "%",
+                    color_discrete_map={"Positif": "#10B981", "Netral": "#64748B", "Negatif": "#E63946"},
+                    labels={"account": "Instansi", "Persentase": "Proporsi (%)"}
+                )
+                fig_sent.update_layout(
+                    template="plotly_dark",
+                    paper_bgcolor="rgba(0,0,0,0)",
+                    plot_bgcolor="rgba(0,0,0,0)",
+                    font=dict(color="#F8FAFC", family="Outfit"),
+                    yaxis=dict(range=[0, 100], gridcolor="rgba(255,255,255,0.06)"),
+                    margin=dict(t=15, b=10, l=0, r=10),
+                    height=310
+                )
+                st.plotly_chart(fig_sent, use_container_width=True)
 
-            # Uji Chi-Square & Cramer's V
-            if ct_sent.shape[0] >= 2 and ct_sent.shape[1] >= 2:
-                chi2, p_chi, dof, _ = stats.chi2_contingency(ct_sent)
-                n_obs = ct_sent.values.sum()
-                min_dim = min(ct_sent.shape[0] - 1, ct_sent.shape[1] - 1)
-                cramers_v = np.sqrt(chi2 / (n_obs * max(min_dim, 1)))
-                st.markdown(f"""
-                <div class="note-box">
-                    📐 <b>Uji Asosiasi Chi-Square:</b> &chi;&sup2; = <b>{chi2:.2f}</b> (df = {dof}, p = <b>{p_chi:.4e}</b>) | <b>Cramér's V = {cramers_v:.4f}</b> — Menunjukkan perbedaan proporsi sentimen antar instansi {"signifikan secara statistik" if p_chi < 0.05 else "tidak signifikan"}.
-                </div>
-                """, unsafe_allow_html=True)
+                if ct_sent.shape[0] >= 2 and ct_sent.shape[1] >= 2:
+                    chi2, p_chi, dof, _ = stats.chi2_contingency(ct_sent)
+                    n_obs = ct_sent.values.sum()
+                    min_dim = min(ct_sent.shape[0] - 1, ct_sent.shape[1] - 1)
+                    cramers_v = np.sqrt(chi2 / (n_obs * max(min_dim, 1)))
+                    st.markdown(f"""
+                    <div class="note-box">
+                        📐 <b>Uji Asosiasi Chi-Square:</b> &chi;&sup2; = <b>{chi2:.2f}</b> (df = {dof}, p = <b>{p_chi:.4e}</b>) | <b>Cramér's V = {cramers_v:.4f}</b> — Menunjukkan perbedaan proporsi sentimen antar instansi {"signifikan secara statistik" if p_chi < 0.05 else "tidak signifikan"}.
+                    </div>
+                    """, unsafe_allow_html=True)
 
-    # 3. Kebutuhan Informasi Publik (Pertanyaan & Saran Audiens)
     with s_col2:
         with st.container(border=True):
             st.subheader("🙋 Kebutuhan Informasi & Aspirasi Publik")
@@ -1154,7 +1147,6 @@ elif st.session_state.active_tab == "sentimen":
 
     st.markdown('<div style="height: 16px;"></div>', unsafe_allow_html=True)
 
-    # 4. Uji Klasifikasi Sentimen Interaktif (LinearSVC + SQLite)
     col_in, col_db = st.columns([1, 1.5], gap="medium")
     with col_in:
         with st.container(border=True):
@@ -1175,7 +1167,6 @@ elif st.session_state.active_tab == "sentimen":
                         else:
                             conf_str = "LinearSVC"
                     else:
-                        # Fallback jika sentiment_model.pkl belum diunggah
                         teks_lower = input_teks.lower()
                         kata_negatif = ["kurang", "jarang", "tidak", "gak", "nggak", "buruk", "jelek", "lambat", "susah", "sulit", "kecewa", "parah", "minim", "sepi", "telat", "ribet"]
                         kata_positif = ["bagus", "membantu", "keren", "mantap", "bermanfaat", "inovatif", "informatif", "hebat", "sukses", "inspiratif", "cepat", "jelas", "terbaik", "apresiasi", "dukung", "bangga"]
