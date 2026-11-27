@@ -21,10 +21,10 @@ st.set_page_config(
 # 2. Fungsi Helper Mengubah Gambar Lokal Menjadi Base64
 def get_base64_image():
     kandidat_file = [
+        "assetsbanner_bg.jpg",
+        "banner_bg.jpg",
         "assets/assetsbanner_bg.jpg",
-        "assets/banner_bg.jpg",
-        "assets/banner_bg.png",
-        "assets/assetsbanner_bg.png"
+        "assets/banner_bg.jpg"
     ]
     for path in kandidat_file:
         if os.path.exists(path):
@@ -222,7 +222,7 @@ st.markdown("""
 # 4. Memuat & Membersihkan Dataset Asli
 @st.cache_data
 def load_data():
-    df = pd.read_csv("assets/dataset_analitiksainsdata_2026-11-19_10-15-03-828.csv")
+    df = pd.read_csv("dataset_analitiksainsdata_2026-11-19_10-15-03-828.csv")
     df["likes_clean"] = df["likesCount"].apply(lambda x: x if x >= 0 else None)
     df["timestamp"] = pd.to_datetime(df["timestamp"])
     df["bulan"] = df["timestamp"].dt.to_period("M").astype(str)
