@@ -18,13 +18,93 @@ from database import init_db, simpan_prediksi, ambil_riwayat
 # Inisialisasi Database SQLite
 init_db()
 
-# 1. Konfigurasi Halaman
+# 1. Konfigurasi Halaman Full-Width
 st.set_page_config(
     page_title="Analitik Medsos — BRIDA Kota Surabaya",
     page_icon="🍥",
     layout="wide",
     initial_sidebar_state="collapsed"
 )
+
+# 2. Konfigurasi Tema Dinamis (Dark Mode & Light Mode)
+if "is_light_mode" not in st.session_state:
+    st.session_state.is_light_mode = False
+
+DARK_THEME = {
+    "bg_main": "#070D19",
+    "bg_card": "#0F172A",
+    "bg_card_alt": "rgba(15, 23, 42, 0.85)",
+    "bg_eval": "linear-gradient(135deg, #0E172A 0%, #152238 100%)",
+    "text_primary": "#F8FAFC",
+    "text_secondary": "#94A3B8",
+    "border": "rgba(255, 255, 255, 0.12)",
+    "card_shadow": "none",
+    "grid_color": "rgba(255, 255, 255, 0.06)",
+    "plotly_template": "plotly_dark",
+    "hero_overlay": "linear-gradient(105deg, rgba(7, 13, 25, 0.88) 0%, rgba(15, 23, 42, 0.68) 55%, rgba(230, 57, 70, 0.22) 100%)",
+    "hero_fallback_bg": """
+        radial-gradient(circle at 18% 50%, rgba(56, 189, 248, 0.16) 0%, transparent 52%),
+        radial-gradient(circle at 75% 35%, rgba(99, 102, 241, 0.12) 0%, transparent 50%),
+        linear-gradient(135deg, #0F1A2E 0%, #091120 60%, #070D19 100%)
+    """,
+    "sec_btn_bg": "#FFFFFF",
+    "sec_btn_text": "#0F172A",
+    "sec_btn_border": "#E2E8F0",
+    "sec_btn_hover": "#F1F5F9",
+    "input_bg": "#FFFFFF",
+    "input_text": "#0F172A",
+    "input_border": "#CBD5E1"
+}
+
+LIGHT_THEME = {
+    "bg_main": "#F8FAFC",
+    "bg_card": "#FFFFFF",
+    "bg_card_alt": "#FFFFFF",
+    "bg_eval": "linear-gradient(135deg, #FFFFFF 0%, #F1F5F9 100%)",
+    "text_primary": "#0F172A",
+    "text_secondary": "#475569",
+    "border": "#E2E8F0",
+    "card_shadow": "0 4px 12px rgba(15, 23, 42, 0.06)",
+    "grid_color": "rgba(15, 23, 42, 0.08)",
+    "plotly_template": "plotly_white",
+    "hero_overlay": "linear-gradient(105deg, rgba(7, 13, 25, 0.88) 0%, rgba(15, 23, 42, 0.72) 55%, rgba(230, 57, 70, 0.26) 100%)",
+    "hero_fallback_bg": """
+        radial-gradient(circle at 18% 50%, rgba(56, 189, 248, 0.22) 0%, transparent 52%),
+        radial-gradient(circle at 75% 35%, rgba(230, 57, 70, 0.20) 0%, transparent 50%),
+        linear-gradient(135deg, #0F172A 0%, #1E293B 60%, #0F172A 100%)
+    """,
+    "sec_btn_bg": "#FFFFFF",
+    "sec_btn_text": "#0F172A",
+    "sec_btn_border": "#CBD5E1",
+    "sec_btn_hover": "#E2E8F0",
+    "input_bg": "#FFFFFF",
+    "input_text": "#0F172A",
+    "input_border": "#CBD5E1"
+}
+
+# Header Atas + Toggle Tema di Pojok Kanan Atas
+top_left, top_right = st.columns([6.5, 1.5], vertical_alignment="center")
+with top_left:
+    st.markdown(
+        f"""
+        <div style="display:flex; align-items:center; gap:12px; padding:2px 0;">
+            <div style="width:40px; height:40px; background:linear-gradient(135deg, #E63946 0%, #991B1B 100%);
+                        border-radius:50%; display:flex; align-items:center; justify-content:center;
+                        font-weight:800; font-size:1.15rem; color:#FFFFFF; box-shadow:0 0 16px rgba(230, 57, 70, 0.45);">
+                📊
+            </div>
+            <div>
+                <div style="font-weight:700; font-size:1.1rem; letter-spacing:0.6px; line-height:1.2;">ANALITIK MEDSOS</div>
+                <div style="font-size:0.72rem; opacity:0.75; letter-spacing:1.2px;">BRIDA KOTA SURABAYA</div>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True
+    )
+with top_right:
+    is_light = st.toggle("☀️ Mode Terang", key="is_light_mode")
+
+theme = LIGHT_THEME if is_light else DARK_THEME
 
 # Ubah ke True jika ingin menampilkan foto banner_bg.jpg baru; False = latar gelap mulus tanpa garis tepi
 USE_BANNER_IMAGE = True
@@ -51,49 +131,54 @@ bg_base64, bg_ext = get_base64_image()
 if bg_base64:
     banner_layer_css = f"""
         background-image: 
-            linear-gradient(90deg, rgba(7, 13, 25, 0.45) 0%, rgba(7, 13, 25, 0.82) 62%, #070D19 100%),
-            linear-gradient(180deg, #070D19 0%, rgba(7, 13, 25, 0.15) 18%, rgba(7, 13, 25, 0.15) 82%, #070D19 100%),
+            {theme['hero_overlay']},
             url("data:image/{bg_ext};base64,{bg_base64}");
         background-size: cover;
         background-position: center;
         background-repeat: no-repeat;
     """
 else:
-    banner_layer_css = """
-        background: 
-            radial-gradient(circle at 18% 50%, rgba(56, 189, 248, 0.16) 0%, transparent 52%),
-            radial-gradient(circle at 75% 35%, rgba(99, 102, 241, 0.12) 0%, transparent 50%),
-            linear-gradient(135deg, #0F1A2E 0%, #091120 60%, #070D19 100%);
+    banner_layer_css = f"""
+        background: {theme['hero_fallback_bg']};
     """
 
-# 3. CSS Tema Modern Dark Navy
-st.markdown("""
+# 3. CSS Dinamis Full-Width & Dark/Light Mode
+st.markdown(f"""
 <style>
     @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@500;700&display=swap');
 
-    header[data-testid="stHeader"] { display: none !important; }
-    #MainMenu, footer { visibility: hidden !important; }
+    header[data-testid="stHeader"] {{ display: none !important; }}
+    #MainMenu, footer {{ visibility: hidden !important; }}
 
-    .stApp {
-        background-color: #070D19;
-        color: #F8FAFC;
+    .stApp {{
+        background-color: {theme['bg_main']} !important;
+        color: {theme['text_primary']} !important;
         font-family: 'Outfit', sans-serif !important;
-    }
-    .block-container {
+        transition: background-color 0.25s ease, color 0.25s ease;
+    }}
+    [data-testid="stAppViewContainer"],
+    [data-testid="stMain"] {{
+        background-color: {theme['bg_main']} !important;
+    }}
+    .block-container {{
+        max-width: 100% !important;
+        width: 100% !important;
+        padding-left: 2rem !important;
+        padding-right: 2rem !important;
         padding-top: 1.5rem !important;
         padding-bottom: 2.5rem !important;
-        max-width: 1320px;
-    }
+    }}
 
-    @keyframes fadeSlideUp {
-        from { opacity: 0; transform: translateY(16px); }
-        to { opacity: 1; transform: translateY(0); }
-    }
+    @keyframes fadeSlideUp {{
+        from {{ opacity: 0; transform: translateY(16px); }}
+        to {{ opacity: 1; transform: translateY(0); }}
+    }}
 
-    .kpi-card {
-        background: rgba(15, 23, 42, 0.82);
+    .kpi-card {{
+        background: {theme['bg_card']} !important;
         backdrop-filter: blur(12px);
-        border: 1px solid rgba(255, 255, 255, 0.08);
+        border: 1px solid {theme['border']} !important;
+        box-shadow: {theme['card_shadow']} !important;
         border-radius: 24px;
         padding: 20px 22px;
         display: flex;
@@ -101,13 +186,13 @@ st.markdown("""
         gap: 16px;
         animation: fadeSlideUp 0.6s ease-out forwards;
         transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
-    }
-    .kpi-card:hover {
+    }}
+    .kpi-card:hover {{
         transform: translateY(-5px) scale(1.01);
-        border-color: rgba(230, 57, 70, 0.55);
-        box-shadow: 0 12px 28px rgba(230, 57, 70, 0.15);
-    }
-    .kpi-icon-box {
+        border-color: rgba(230, 57, 70, 0.55) !important;
+        box-shadow: 0 12px 28px rgba(230, 57, 70, 0.15) !important;
+    }}
+    .kpi-icon-box {{
         width: 50px;
         height: 50px;
         border-radius: 16px;
@@ -118,31 +203,31 @@ st.markdown("""
         justify-content: center;
         font-size: 1.4rem;
         flex-shrink: 0;
-    }
-    .kpi-icon-red {
+    }}
+    .kpi-icon-red {{
         background: rgba(230, 57, 70, 0.14);
         border: 1px solid rgba(230, 57, 70, 0.30);
-    }
-    .kpi-val {
+    }}
+    .kpi-val {{
         font-family: 'Space Grotesk', sans-serif;
         font-size: 1.8rem;
         font-weight: 700;
-        color: #FFFFFF;
+        color: {theme['text_primary']} !important;
         line-height: 1.1;
-    }
-    .kpi-label {
+    }}
+    .kpi-label {{
         font-family: 'Outfit', sans-serif;
         font-size: 0.78rem;
         font-weight: 500;
-        color: #94A3B8;
+        color: {theme['text_secondary']} !important;
         letter-spacing: 0.6px;
         margin-top: 4px;
         text-transform: uppercase;
-    }
+    }}
 
-    .nav-spacer { height: 24px; width: 100%; }
+    .nav-spacer {{ height: 22px; width: 100%; }}
 
-    div[data-testid="stButton"] > button {
+    div[data-testid="stButton"] > button {{
         border-radius: 999px !important;
         padding: 10px 26px !important;
         font-family: 'Outfit', sans-serif !important;
@@ -150,117 +235,123 @@ st.markdown("""
         font-weight: 600 !important;
         white-space: nowrap !important;
         transition: all 0.25s ease !important;
-    }
-    div[data-testid="stButton"] > button[kind="secondary"] {
-        background-color: #FFFFFF !important;
-        border: 1px solid #E2E8F0 !important;
-        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15) !important;
-    }
+    }}
+    div[data-testid="stButton"] > button[kind="secondary"] {{
+        background-color: {theme['sec_btn_bg']} !important;
+        border: 1px solid {theme['sec_btn_border']} !important;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08) !important;
+    }}
     div[data-testid="stButton"] > button[kind="secondary"] p,
     div[data-testid="stButton"] > button[kind="secondary"] span,
-    div[data-testid="stButton"] > button[kind="secondary"] div {
-        color: #0F172A !important;
-    }
-    div[data-testid="stButton"] > button[kind="secondary"]:hover {
-        background-color: #F1F5F9 !important;
+    div[data-testid="stButton"] > button[kind="secondary"] div {{
+        color: {theme['sec_btn_text']} !important;
+    }}
+    div[data-testid="stButton"] > button[kind="secondary"]:hover {{
+        background-color: {theme['sec_btn_hover']} !important;
         border-color: #E63946 !important;
         transform: translateY(-2px);
-    }
-    div[data-testid="stButton"] > button[kind="primary"] {
+    }}
+    div[data-testid="stButton"] > button[kind="primary"] {{
         background: linear-gradient(90deg, #E63946 0%, #DC2626 100%) !important;
         border: 1px solid #E63946 !important;
-        box-shadow: 0 4px 16px rgba(230, 57, 70, 0.45) !important;
-    }
+        box-shadow: 0 4px 16px rgba(230, 57, 70, 0.35) !important;
+    }}
     div[data-testid="stButton"] > button[kind="primary"] p,
     div[data-testid="stButton"] > button[kind="primary"] span,
-    div[data-testid="stButton"] > button[kind="primary"] div {
+    div[data-testid="stButton"] > button[kind="primary"] div {{
         color: #FFFFFF !important;
-    }
-    div[data-testid="stButton"] > button[kind="primary"]:hover {
+    }}
+    div[data-testid="stButton"] > button[kind="primary"]:hover {{
         transform: translateY(-2px);
-        box-shadow: 0 6px 20px rgba(230, 57, 70, 0.55) !important;
-    }
+        box-shadow: 0 6px 20px rgba(230, 57, 70, 0.48) !important;
+    }}
 
-    textarea, .stTextArea textarea {
-        background-color: #FFFFFF !important;
-        color: #0F172A !important;
-        caret-color: #0F172A !important;
+    textarea, .stTextArea textarea {{
+        background-color: {theme['input_bg']} !important;
+        color: {theme['input_text']} !important;
+        caret-color: {theme['input_text']} !important;
         border-radius: 16px !important;
-        border: 1px solid #CBD5E1 !important;
+        border: 1px solid {theme['input_border']} !important;
         font-family: 'Outfit', sans-serif !important;
         font-size: 0.95rem !important;
-    }
-    textarea::placeholder, .stTextArea textarea::placeholder {
+    }}
+    textarea::placeholder, .stTextArea textarea::placeholder {{
         color: #64748B !important;
         opacity: 1 !important;
-    }
+    }}
 
     [data-testid="stVerticalBlockBorderWrapper"],
-    div[data-testid="stContainer"] > div {
-        background-color: #0E172A !important;
+    div[data-testid="stContainer"] > div {{
+        background-color: {theme['bg_card']} !important;
         border-radius: 26px !important;
-        border: 1px solid rgba(255, 255, 255, 0.08) !important;
+        border: 1px solid {theme['border']} !important;
+        box-shadow: {theme['card_shadow']} !important;
         padding: 18px !important;
-        transition: border-color 0.3s ease;
-    }
-    [data-testid="stVerticalBlockBorderWrapper"]:hover {
-        border-color: rgba(96, 165, 250, 0.3) !important;
-    }
+        transition: border-color 0.3s ease, background-color 0.25s ease;
+    }}
+    [data-testid="stVerticalBlockBorderWrapper"]:hover {{
+        border-color: rgba(96, 165, 250, 0.45) !important;
+    }}
 
-    .eval-banner {
-        background: linear-gradient(135deg, #0E172A 0%, #152238 100%);
-        border: 1px solid rgba(56, 189, 248, 0.25);
+    .eval-banner {{
+        background: {theme['bg_eval']} !important;
+        border: 1px solid {theme['border']} !important;
+        box-shadow: {theme['card_shadow']} !important;
         border-radius: 22px;
         padding: 20px 24px;
         margin-bottom: 16px;
-    }
-    .eval-title {
+    }}
+    .eval-title {{
         font-family: 'Outfit', sans-serif;
         font-size: 1.05rem;
         font-weight: 700;
-        color: #FFFFFF;
+        color: {theme['text_primary']} !important;
         margin-bottom: 14px;
         display: flex;
         align-items: center;
         gap: 8px;
-    }
-    .eval-grid {
+    }}
+    .eval-grid {{
         display: grid;
         grid-template-columns: repeat(4, 1fr);
         gap: 14px;
-    }
-    .eval-box {
-        background: rgba(15, 23, 42, 0.9);
-        border: 1px solid rgba(255, 255, 255, 0.08);
+    }}
+    .eval-box {{
+        background: {theme['bg_card']} !important;
+        border: 1px solid {theme['border']} !important;
         border-radius: 16px;
         padding: 14px 18px;
-    }
-    .eval-box-lbl {
+    }}
+    .eval-box-lbl {{
         font-size: 0.78rem;
-        color: #94A3B8;
+        color: {theme['text_secondary']} !important;
         margin-bottom: 4px;
-    }
-    .eval-box-val {
+    }}
+    .eval-box-val {{
         font-family: 'Space Grotesk', sans-serif;
         font-size: 1.65rem;
         font-weight: 700;
-        color: #FFFFFF;
-    }
+        color: {theme['text_primary']} !important;
+    }}
 
-    .stat-pill-box {
-        background: rgba(15, 23, 42, 0.88);
-        border: 1px solid rgba(56, 189, 248, 0.25);
+    .stat-pill-box {{
+        background: {theme['bg_card_alt']} !important;
+        border: 1px solid {theme['border']} !important;
         border-radius: 14px;
         padding: 10px 14px;
         margin-top: 8px;
         font-size: 0.85rem;
-        color: #E2E8F0;
-    }
+        color: {theme['text_primary']} !important;
+    }}
 
-    h1, h2, h3, h4, li, label, .stMarkdown p {
+    h1, h2, h3, h4, li, label, .stMarkdown p, .stCaption,
+    [data-testid="stWidgetLabel"] p, [data-testid="stRadio"] label p {{
         font-family: 'Outfit', sans-serif !important;
-        color: #F8FAFC !important;
-    }
+        color: {theme['text_primary']} !important;
+    }}
+    .stCaption p {{
+        color: {theme['text_secondary']} !important;
+    }}
 </style>
 """, unsafe_allow_html=True)
 
@@ -291,6 +382,37 @@ def get_time_slot(hour):
         return "Sore (15–18)"
     return "Malam (19–05)"
 
+def safe_parse_json_items(filepath: str) -> list:
+    with open(filepath, "r", encoding="utf-8-sig", errors="replace") as f:
+        content = f.read().strip()
+    if not content:
+        return []
+    try:
+        payload = json.loads(content)
+        return payload if isinstance(payload, list) else [payload]
+    except json.JSONDecodeError:
+        pass
+
+    items = []
+    decoder = json.JSONDecoder()
+    idx = 0
+    length = len(content)
+    while idx < length and content[idx] in " \r\n\t[,":
+        idx += 1
+    while idx < length:
+        try:
+            obj, next_idx = decoder.raw_decode(content, idx)
+            if isinstance(obj, dict):
+                items.append(obj)
+            elif isinstance(obj, list):
+                items.extend(obj)
+            idx = next_idx
+            while idx < length and content[idx] in " \r\n\t,]":
+                idx += 1
+        except json.JSONDecodeError:
+            break
+    return items
+
 @st.cache_data
 def load_data():
     kandidat_json = [
@@ -308,24 +430,7 @@ def load_data():
 
     raw_items = []
     for fp in found_files:
-        with open(fp, "r", encoding="utf-8-sig") as f:
-            content = f.read().strip()
-            if not content:
-                continue
-            try:
-                payload = json.loads(content)
-                if isinstance(payload, list):
-                    raw_items.extend(payload)
-                elif isinstance(payload, dict):
-                    raw_items.append(payload)
-            except json.JSONDecodeError:
-                for line in content.splitlines():
-                    line = line.strip()
-                    if line:
-                        try:
-                            raw_items.append(json.loads(line))
-                        except json.JSONDecodeError:
-                            pass
+        raw_items.extend(safe_parse_json_items(fp))
 
     admin_handles = {"bridasurabaya", "bridajatim", "brin_indonesia"}
     posts_list = []
@@ -439,12 +544,7 @@ ID_STOPWORDS = {
 }
 
 def infer_topic_label(top_keywords):
-    """
-    Menentukan label topik secara dinamis murni berdasarkan pencocokan kata kunci teratas
-    dari matriks komponen NMF (bukan berdasarkan indeks statis T1-T6).
-    """
     kw_set = {str(w).lower().strip() for w in top_keywords}
-
     keyword_rules = [
         ({"mangrove", "kebun", "konservasi"}, "Kebun Raya Mangrove & Edukasi Lingkungan"),
         ({"kebijakan", "poin", "policy", "kabupaten"}, "Kebijakan Publik & POIN Jawa Timur"),
@@ -455,7 +555,6 @@ def infer_topic_label(top_keywords):
         ({"inovboyo", "showcase", "finalis", "innovathon"}, "Kompetisi & Showcase Inovasi Surabaya"),
         ({"tanaman", "sansevieria", "budidaya", "proyek"}, "Budidaya Tanaman & Proyek Inovasi")
     ]
-
     best_label = None
     best_overlap = 0
     for trigger_words, label_name in keyword_rules:
@@ -463,10 +562,8 @@ def infer_topic_label(top_keywords):
         if overlap > best_overlap:
             best_overlap = overlap
             best_label = label_name
-
     if best_label is not None:
         return best_label
-
     top3_title = ", ".join([str(w).title() for w in top_keywords[:3]])
     return f"Topik: {top3_title}"
 
@@ -582,21 +679,13 @@ def preprocess_sentiment_input(text: str) -> str:
     return t
 
 def predict_sentiment_hybrid(text: str, model):
-    """
-    Hybrid Sentiment Classifier:
-    1. Preprocessing token negasi (tidak_<kata>, kurang_<kata>, dll.)
-    2. Prediksi dasar & probabilitas dari Calibrated LinearSVC
-    3. Lexicon & Negation Guardrail untuk menangani OOV & kalimat negasi
-    """
     raw_lower = str(text).lower().strip()
     proc_text = preprocess_sentiment_input(text)
 
-    # Deteksi pertanyaan informasional murni
     is_question = "?" in raw_lower or bool(
         re.match(r"^(apakah|bagaimana|gimana|kapan|dimana|di mana|berapa|nanya|tanya|info|syarat|cara)\b", raw_lower)
     )
 
-    # Langkah 2: Hitung prediksi dasar dan skor probabilitas dari model ML
     ml_label = "Netral"
     ml_conf = 0.55
     if model is not None and proc_text:
@@ -609,36 +698,28 @@ def predict_sentiment_hybrid(text: str, model):
             exp_scores = np.exp(df_scores - np.max(df_scores))
             ml_conf = float(np.max(exp_scores / np.sum(exp_scores)))
 
-    # Langkah 3: Lexicon & Negation Guardrail
     has_negation_phrase = bool(NEGATION_PHRASE_REGEX.search(raw_lower)) or bool(NEGATION_PHRASE_REGEX.search(proc_text))
-
     tokens = set(re.findall(r"[a-z_]+", proc_text))
     neg_hits = len(tokens.intersection(STRONG_NEGATIVE_OOV))
     pos_hits = sum(1 for kw in STRONG_POSITIVE_WORDS if re.search(rf"\b{re.escape(kw)}\b", raw_lower))
 
-    # Langkah 4: Aturan Keputusan Hybrid
-    # Prioritas 1: Deteksi frasa negasi negatif eksplisit
     if has_negation_phrase and not is_question:
         cal_conf = max(0.84, round(1.0 - ml_conf, 4) if ml_label != "Negatif" else ml_conf)
         return "Negatif", cal_conf, "Hybrid Guardrail: Deteksi Frasa Negasi"
 
-    # Prioritas 2: Kalimat tanya informasional tanpa kata sifat negatif/positif kuat
     if is_question and neg_hits == 0 and pos_hits == 0:
         return "Netral", max(0.75, ml_conf if ml_label == "Netral" else 0.78), "Hybrid Guardrail: Pertanyaan Informasional"
 
-    # Prioritas 3: Koreksi OOV Negatif Kuat
     if neg_hits > pos_hits and (
         (ml_label != "Negatif" and ml_conf < 0.80) or any(w in tokens for w in STRONG_NEGATIVE_OOV)
     ):
         cal_conf = max(0.78, round(1.0 - ml_conf, 4) if ml_label != "Negatif" else ml_conf)
         return "Negatif", cal_conf, "Hybrid ML + Guardrail (OOV Negatif)"
 
-    # Prioritas 4: Koreksi Positif Kuat jika probabilitas ML rendah
     if pos_hits > neg_hits and neg_hits == 0 and (ml_conf < 0.65 or ml_label != "Positif"):
         cal_conf = max(0.76, ml_conf if ml_label == "Positif" else 0.80)
         return "Positif", cal_conf, "Hybrid ML + Guardrail (Leksikon Positif)"
 
-    # Default: Hasil asli Calibrated LinearSVC
     return ml_label, ml_conf, "Model ML: TF-IDF + Calibrated LinearSVC"
 
 # Helper Perhitungan Uji Statistik Non-Parametrik Tab 1
@@ -702,7 +783,7 @@ total_clean_comments = len(df_comments)
 total_likes_audiens = int(df_posts["likes_clean"].sum()) if not df_posts.empty else 0
 total_akun = df_posts["account"].nunique() if not df_posts.empty else 3
 
-# 7. Hero Banner
+# 7. Hero Banner (Kontras Tetap Terjaga di Dark & Light Mode)
 hero_html = f"""
 <!DOCTYPE html>
 <html>
@@ -711,44 +792,49 @@ hero_html = f"""
 <style>
     * {{ box-sizing: border-box; margin: 0; padding: 0; }}
     body {{
-        background-color: #070D19;
+        background-color: {theme['bg_main']};
         font-family: 'Outfit', sans-serif;
         color: #FFFFFF;
         overflow: hidden;
     }}
-    .top-bar {{
+    .hero-card {{
+        border-radius: 28px;
+        border: none;
+        padding: 46px 44px;
+        position: relative;
+        overflow: hidden;
+        background-color: #0F172A;
+        box-shadow: {theme['card_shadow']};
+    }}
+    .hero-card::before {{
+        content: "";
+        position: absolute;
+        inset: -3px;
+        {banner_layer_css}
+        z-index: 0;
+        pointer-events: none;
+    }}
+    .hero-content {{
+        position: relative;
+        z-index: 1;
         display: flex;
         justify-content: space-between;
+        align-items: flex-start;
+    }}
+    .pill-instansi {{
+        display: inline-flex;
         align-items: center;
-        margin-bottom: 16px;
-        padding: 2px 4px;
-    }}
-    .brand-box {{
-        display: flex;
-        align-items: center;
-        gap: 12px;
-    }}
-    .logo-circle {{
-        width: 40px;
-        height: 40px;
-        background: linear-gradient(135deg, #E63946 0%, #991B1B 100%);
-        border-radius: 50%;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-weight: 800;
-        font-size: 1.15rem;
-        box-shadow: 0 0 18px rgba(230, 57, 70, 0.55);
-    }}
-    .brand-title {{
-        font-weight: 700;
-        font-size: 1.1rem;
-        letter-spacing: 0.6px;
-    }}
-    .brand-sub {{
-        font-size: 0.72rem;
-        color: #94A3B8;
-        letter-spacing: 1.2px;
+        gap: 8px;
+        background: rgba(15, 23, 42, 0.72);
+        backdrop-filter: blur(8px);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        padding: 6px 16px;
+        border-radius: 999px;
+        font-size: 0.76rem;
+        font-weight: 500;
+        color: #F8FAFC;
+        letter-spacing: 0.8px;
+        margin-bottom: 18px;
     }}
     .status-badge {{
         display: inline-flex;
@@ -756,9 +842,9 @@ hero_html = f"""
         gap: 8px;
         font-size: 0.8rem;
         font-weight: 500;
-        color: #E2E8F0;
-        background: rgba(15, 23, 42, 0.85);
-        border: 1px solid rgba(255, 255, 255, 0.12);
+        color: #F8FAFC;
+        background: rgba(15, 23, 42, 0.78);
+        border: 1px solid rgba(255, 255, 255, 0.16);
         padding: 7px 16px;
         border-radius: 999px;
     }}
@@ -774,41 +860,6 @@ hero_html = f"""
         70% {{ box-shadow: 0 0 0 8px rgba(52, 211, 153, 0); }}
         100% {{ box-shadow: 0 0 0 0 rgba(52, 211, 153, 0); }}
     }}
-    .hero-card {{
-        border-radius: 28px;
-        border: none;
-        padding: 46px 44px;
-        position: relative;
-        overflow: hidden;
-        background-color: #070D19;
-    }}
-    .hero-card::before {{
-        content: "";
-        position: absolute;
-        inset: -3px;
-        {banner_layer_css}
-        z-index: 0;
-        pointer-events: none;
-    }}
-    .hero-content {{
-        position: relative;
-        z-index: 1;
-    }}
-    .pill-instansi {{
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        background: rgba(15, 23, 42, 0.65);
-        backdrop-filter: blur(8px);
-        border: 1px solid rgba(255, 255, 255, 0.14);
-        padding: 6px 16px;
-        border-radius: 999px;
-        font-size: 0.76rem;
-        font-weight: 500;
-        color: #F8FAFC;
-        letter-spacing: 0.8px;
-        margin-bottom: 18px;
-    }}
     .dot-red {{
         width: 8px;
         height: 8px;
@@ -820,6 +871,7 @@ hero_html = f"""
         font-weight: 700;
         line-height: 1.18;
         letter-spacing: -0.4px;
+        color: #FFFFFF;
     }}
     .scramble-word {{
         font-family: 'Space Grotesk', sans-serif;
@@ -837,27 +889,19 @@ hero_html = f"""
 </style>
 </head>
 <body>
-    <div class="top-bar">
-        <div class="brand-box">
-            <div class="logo-circle">📊</div>
-            <div>
-                <div class="brand-title">ANALITIK MEDSOS</div>
-                <div class="brand-sub">BRIDA KOTA SURABAYA</div>
-            </div>
-        </div>
-        <div class="status-badge">
-            <span class="pulse-green"></span>
-            <span id="live-clock">--:--:-- WIB</span>
-        </div>
-    </div>
-
     <div class="hero-card">
         <div class="hero-content">
-            <div class="pill-instansi">
-                <span class="dot-red"></span> ANALITIK MEDIA SOSIAL • BRIDA SURABAYA
+            <div>
+                <div class="pill-instansi">
+                    <span class="dot-red"></span> ANALITIK MEDIA SOSIAL • BRIDA SURABAYA
+                </div>
+                <div class="hero-title">
+                    Membangun masa depan<br>Surabaya lewat <span id="scramble-text" class="scramble-word">inovasi</span>
+                </div>
             </div>
-            <div class="hero-title">
-                Membangun masa depan<br>Surabaya lewat <span id="scramble-text" class="scramble-word">brida</span>
+            <div class="status-badge">
+                <span class="pulse-green"></span>
+                <span id="live-clock">--:--:-- WIB</span>
             </div>
         </div>
     </div>
@@ -922,7 +966,7 @@ hero_html = f"""
             }}
         }}
 
-        const phrases = ['brida', 'riset', 'inovasi', 'data', 'analitik'];
+        const phrases = ['inovasi', 'brida', 'riset', 'data', 'analitik'];
         const el = document.getElementById('scramble-text');
         const fx = new TextScramble(el);
         let counter = 0;
@@ -937,7 +981,7 @@ hero_html = f"""
 </body>
 </html>
 """
-components.html(hero_html, height=305, scrolling=False)
+components.html(hero_html, height=250, scrolling=False)
 
 # 8. Bar 4 Kartu KPI Utama
 k1, k2, k3, k4 = st.columns(4, gap="medium")
@@ -988,7 +1032,7 @@ if "active_tab" not in st.session_state:
 
 st.markdown('<div class="nav-spacer"></div>', unsafe_allow_html=True)
 
-nav1, nav2, nav3, nav_empty = st.columns([1.4, 1.4, 1.45, 3.2])
+nav1, nav2, nav3, nav_empty = st.columns([1.4, 1.4, 1.45, 3.8])
 with nav1:
     if st.button(
         "⚡ Eksplorasi Performa",
@@ -1024,7 +1068,7 @@ if st.session_state.active_tab == "performa":
         st.error("Data dataset belum terbaca. Pastikan file JSON sudah terunggah di repository.")
         st.stop()
 
-    f_col1, f_col2 = st.columns([1.5, 3.5])
+    f_col1, f_col2 = st.columns([1.5, 4.5])
     with f_col1:
         pilih_instansi = st.selectbox(
             "Filter Akun Instansi:",
@@ -1052,8 +1096,8 @@ if st.session_state.active_tab == "performa":
 
             color_map_akun = {
                 "BRIDA Surabaya": "#F43F5E",
-                "BRIDA Jatim": "#38BDF8",
-                "BRIN Indonesia": "#34D399"
+                "BRIDA Jatim": "#0284C7" if is_light else "#38BDF8",
+                "BRIN Indonesia": "#059669" if is_light else "#34D399"
             }
 
             if mode_tren == "Median Persentil Engagement (%)":
@@ -1085,15 +1129,15 @@ if st.session_state.active_tab == "performa":
                     fig_line.update_yaxes(type="log")
 
             fig_line.update_layout(
-                template="plotly_dark",
+                template=theme["plotly_template"],
                 paper_bgcolor="rgba(0,0,0,0)",
                 plot_bgcolor="rgba(0,0,0,0)",
-                font=dict(color="#F8FAFC", family="Outfit"),
+                font=dict(color=theme["text_primary"], family="Outfit"),
                 xaxis=dict(showgrid=False),
-                yaxis=dict(gridcolor="rgba(255,255,255,0.06)"),
+                yaxis=dict(gridcolor=theme["grid_color"]),
                 margin=dict(t=15, b=10, l=0, r=10),
                 height=310,
-                legend=dict(orientation="h", y=1.12, x=0, font=dict(color="#F8FAFC"))
+                legend=dict(orientation="h", y=1.12, x=0, font=dict(color=theme["text_primary"]))
             )
             st.plotly_chart(fig_line, use_container_width=True)
             st.caption("Catatan: Pengambilan data menggunakan metode equal sample size (400 postingan terbaru per instansi), sehingga rentang waktu antarinstansi berbeda sesuai frekuensi unggah masing-masing.")
@@ -1105,19 +1149,19 @@ if st.session_state.active_tab == "performa":
             df_tipe.columns = ["Format", "Jumlah"]
             fig_donut = px.pie(
                 df_tipe, values="Jumlah", names="Format", hole=0.55,
-                color_discrete_sequence=["#38BDF8", "#818CF8", "#F472B6"]
+                color_discrete_sequence=["#0284C7", "#6366F1", "#EC4899"] if is_light else ["#38BDF8", "#818CF8", "#F472B6"]
             )
             fig_donut.update_traces(textfont=dict(color="#FFFFFF", size=14, family="Outfit"))
             fig_donut.update_layout(
-                template="plotly_dark",
+                template=theme["plotly_template"],
                 paper_bgcolor="rgba(0,0,0,0)",
                 plot_bgcolor="rgba(0,0,0,0)",
-                font=dict(color="#F8FAFC", family="Outfit"),
+                font=dict(color=theme["text_primary"], family="Outfit"),
                 margin=dict(t=15, b=10, l=0, r=0),
                 height=395,
                 legend=dict(
                     orientation="h", y=-0.12, x=0.5, xanchor="center",
-                    font=dict(color="#F8FAFC", size=13, family="Outfit")
+                    font=dict(color=theme["text_primary"], size=13, family="Outfit")
                 )
             )
             st.plotly_chart(fig_donut, use_container_width=True)
@@ -1136,7 +1180,6 @@ if st.session_state.active_tab == "performa":
 
     st.markdown('<div style="height: 16px;"></div>', unsafe_allow_html=True)
 
-    # Panel Uji Statistik Non-Parametrik Tab 1
     with st.container(border=True):
         st.subheader("📊 Uji Statistik Non-Parametrik (Signifikansi Faktor Konten)")
         df_spearman, df_kruskal = compute_nonparametric_tests(df_view)
@@ -1179,14 +1222,17 @@ elif st.session_state.active_tab == "topik":
                 "UMass Coherence": list(coherence_scores.values())
             })
             fig_coh = px.line(df_coh, x="Jumlah Topik (k)", y="UMass Coherence", markers=True)
-            fig_coh.update_traces(line=dict(color="#38BDF8", width=3), marker=dict(size=9, color="#F43F5E"))
+            fig_coh.update_traces(
+                line=dict(color="#0284C7" if is_light else "#38BDF8", width=3),
+                marker=dict(size=9, color="#F43F5E")
+            )
             fig_coh.update_layout(
-                template="plotly_dark",
+                template=theme["plotly_template"],
                 paper_bgcolor="rgba(0,0,0,0)",
                 plot_bgcolor="rgba(0,0,0,0)",
-                font=dict(color="#F8FAFC", family="Outfit"),
+                font=dict(color=theme["text_primary"], family="Outfit"),
                 xaxis=dict(dtick=1, showgrid=False),
-                yaxis=dict(gridcolor="rgba(255,255,255,0.06)"),
+                yaxis=dict(gridcolor=theme["grid_color"]),
                 margin=dict(t=10, b=10, l=0, r=10),
                 height=165
             )
@@ -1240,14 +1286,14 @@ elif st.session_state.active_tab == "topik":
             fig_tag = px.bar(
                 top_tags.sort_values("Frekuensi"),
                 x="Frekuensi", y="Hashtag", orientation="h",
-                color_discrete_sequence=["#38BDF8"]
+                color_discrete_sequence=["#0284C7" if is_light else "#38BDF8"]
             )
             fig_tag.update_layout(
-                template="plotly_dark",
+                template=theme["plotly_template"],
                 paper_bgcolor="rgba(0,0,0,0)",
                 plot_bgcolor="rgba(0,0,0,0)",
-                font=dict(color="#F8FAFC", family="Outfit"),
-                xaxis=dict(gridcolor="rgba(255,255,255,0.06)"),
+                font=dict(color=theme["text_primary"], family="Outfit"),
+                xaxis=dict(gridcolor=theme["grid_color"]),
                 yaxis=dict(showgrid=False),
                 margin=dict(t=10, b=10, l=0, r=10),
                 height=340
@@ -1275,15 +1321,15 @@ elif st.session_state.active_tab == "topik":
         fig_hm = px.imshow(
             ct_bulan_topik,
             labels=dict(x="Bulan Publikasi", y="Klaster Topik", color="Pangsa (%)"),
-            color_continuous_scale="RdBu_r",
+            color_continuous_scale="Blues" if is_light else "RdBu_r",
             aspect="auto",
             text_auto=".0f"
         )
         fig_hm.update_layout(
-            template="plotly_dark",
+            template=theme["plotly_template"],
             paper_bgcolor="rgba(0,0,0,0)",
             plot_bgcolor="rgba(0,0,0,0)",
-            font=dict(color="#F8FAFC", family="Outfit"),
+            font=dict(color=theme["text_primary"], family="Outfit"),
             margin=dict(t=15, b=10, l=0, r=10),
             height=340
         )
@@ -1341,16 +1387,20 @@ elif st.session_state.active_tab == "sentimen":
                 fig_sent = px.bar(
                     df_sent_melt, x="account", y="Persentase", color="Sentimen", barmode="stack",
                     text=df_sent_melt["Persentase"].round(1).astype(str) + "%",
-                    color_discrete_map={"Positif": "#34D399", "Netral": "#64748B", "Negatif": "#F43F5E"},
+                    color_discrete_map={
+                        "Positif": "#10B981" if is_light else "#34D399",
+                        "Netral": "#94A3B8" if is_light else "#64748B",
+                        "Negatif": "#E11D48" if is_light else "#F43F5E"
+                    },
                     labels={"account": "Instansi", "Persentase": "Proporsi (%)"}
                 )
                 fig_sent.update_traces(textfont=dict(color="#FFFFFF", size=12, family="Outfit"))
                 fig_sent.update_layout(
-                    template="plotly_dark",
+                    template=theme["plotly_template"],
                     paper_bgcolor="rgba(0,0,0,0)",
                     plot_bgcolor="rgba(0,0,0,0)",
-                    font=dict(color="#F8FAFC", family="Outfit"),
-                    yaxis=dict(range=[0, 105], gridcolor="rgba(255,255,255,0.06)"),
+                    font=dict(color=theme["text_primary"], family="Outfit"),
+                    yaxis=dict(range=[0, 105], gridcolor=theme["grid_color"]),
                     margin=dict(t=45, b=10, l=0, r=10),
                     height=370,
                     legend=dict(
@@ -1359,12 +1409,11 @@ elif st.session_state.active_tab == "sentimen":
                         x=0.5,
                         xanchor="center",
                         title_text="",
-                        font=dict(color="#F8FAFC", size=13, family="Outfit")
+                        font=dict(color=theme["text_primary"], size=13, family="Outfit")
                     )
                 )
                 st.plotly_chart(fig_sent, use_container_width=True)
 
-                # Uji Asosiasi Chi-Square & Cramér's V
                 chi2_stat, p_val_chi2, dof_chi2, _ = chi2_contingency(ct_sent_raw)
                 n_obs = ct_sent_raw.to_numpy().sum()
                 min_dim = min(ct_sent_raw.shape) - 1
@@ -1439,7 +1488,7 @@ elif st.session_state.active_tab == "sentimen":
             st.subheader("🗄️ Riwayat Analisis")
             df_riwayat = ambil_riwayat()
             if not df_riwayat.empty:
-                kolom_tersedia = [c for c in ["komentar", "sentimen"] if c in df_riwayat.columns]
+                kolom_tersedia = [c for c in ["komentar", "sentimen" if c in df_riwayat.columns]
                 df_riwayat_clean = df_riwayat[kolom_tersedia].copy()
                 rename_map = {
                     "komentar": "Komentar",
