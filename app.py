@@ -10,7 +10,6 @@ import os
 import re
 import joblib
 from datetime import datetime
-from scipy import stats
 from sklearn.feature_extraction.text import TfidfVectorizer, CountVectorizer
 from sklearn.decomposition import NMF
 from database import init_db, simpan_prediksi, ambil_riwayat
@@ -26,7 +25,7 @@ st.set_page_config(
     initial_sidebar_state="collapsed"
 )
 
-# 2. Helper Gambar Background Banner
+# 2. Helper Gambar Background Banner (Menyatu Halus dengan #070D19)
 def get_base64_image():
     kandidat_file = [
         "assetsbanner_bg.jpg",
@@ -45,18 +44,21 @@ bg_base64, bg_ext = get_base64_image()
 
 if bg_base64:
     banner_bg_css = f"""
+        background-color: #070D19;
         background-image: 
-            linear-gradient(105deg, rgba(7, 13, 25, 0.88) 0%, rgba(15, 23, 42, 0.72) 55%, rgba(230, 57, 70, 0.22) 100%),
+            linear-gradient(95deg, #070D19 0%, rgba(7, 13, 25, 0.90) 45%, rgba(7, 13, 25, 0.55) 100%),
+            linear-gradient(180deg, rgba(7, 13, 25, 0.35) 0%, rgba(7, 13, 25, 0.85) 100%),
             url("data:image/{bg_ext};base64,{bg_base64}");
         background-size: cover;
-        background-position: center;
+        background-position: center right;
+        background-repeat: no-repeat;
     """
 else:
     banner_bg_css = """
         background: 
-            radial-gradient(circle at 80% 30%, rgba(59, 130, 246, 0.25) 0%, transparent 45%),
-            radial-gradient(circle at 90% 70%, rgba(230, 57, 70, 0.22) 0%, transparent 45%),
-            linear-gradient(135deg, #070D19 0%, #0F172A 100%);
+            radial-gradient(circle at 82% 35%, rgba(56, 189, 248, 0.16) 0%, transparent 48%),
+            radial-gradient(circle at 90% 75%, rgba(230, 57, 70, 0.16) 0%, transparent 48%),
+            linear-gradient(135deg, #070D19 0%, #0E172A 100%);
     """
 
 # 3. CSS Tema Modern Dark Navy + Pill Navigation
@@ -84,7 +86,7 @@ st.markdown("""
     }
 
     .kpi-card {
-        background: rgba(15, 23, 42, 0.78);
+        background: rgba(15, 23, 42, 0.82);
         backdrop-filter: blur(12px);
         border: 1px solid rgba(255, 255, 255, 0.08);
         border-radius: 24px;
@@ -199,18 +201,40 @@ st.markdown("""
     [data-testid="stVerticalBlockBorderWrapper"]:hover {
         border-color: rgba(96, 165, 250, 0.3) !important;
     }
+
+    /* Perbaikan kontras Expander & Metric agar teks putih jelas */
+    div[data-testid="stExpander"] {
+        background-color: #0E172A !important;
+        border: 1px solid rgba(255, 255, 255, 0.12) !important;
+        border-radius: 22px !important;
+        overflow: hidden;
+    }
+    div[data-testid="stExpander"] summary,
+    div[data-testid="stExpander"] summary p,
+    div[data-testid="stExpander"] summary span {
+        color: #FFFFFF !important;
+        font-weight: 600 !important;
+    }
+    div[data-testid="stMetric"] {
+        background-color: rgba(15, 23, 42, 0.9) !important;
+        border: 1px solid rgba(255, 255, 255, 0.08) !important;
+        border-radius: 16px !important;
+        padding: 12px 16px !important;
+    }
+    div[data-testid="stMetricLabel"] p,
+    div[data-testid="stMetricLabel"] label {
+        color: #94A3B8 !important;
+        font-size: 0.82rem !important;
+    }
+    div[data-testid="stMetricValue"] div {
+        color: #FFFFFF !important;
+        font-family: 'Space Grotesk', sans-serif !important;
+        font-weight: 700 !important;
+    }
+
     h1, h2, h3, h4, li, label, .stMarkdown p {
         font-family: 'Outfit', sans-serif !important;
         color: #F8FAFC !important;
-    }
-    .note-box {
-        background: rgba(59, 130, 246, 0.1);
-        border-left: 3px solid #3B82F6;
-        padding: 10px 14px;
-        border-radius: 0 12px 12px 0;
-        font-size: 0.83rem;
-        color: #CBD5E1;
-        margin-top: 8px;
     }
 </style>
 """, unsafe_allow_html=True)
@@ -225,17 +249,6 @@ def map_account_from_url(url, owner=""):
     elif "brin_indonesia" in u:
         return "BRIN Indonesia", "brin_indonesia"
     return "Lainnya", str(owner).lower()
-
-def get_time_slot(hour):
-    if 0 <= hour < 6:
-        return "Dini Hari (00-05)"
-    elif 6 <= hour < 11:
-        return "Pagi (06-10)"
-    elif 11 <= hour < 15:
-        return "Siang (11-14)"
-    elif 15 <= hour < 19:
-        return "Sore (15-18)"
-    return "Malam (19-23)"
 
 def clean_nlp_text(text):
     text = re.sub(r"http\S+|www\.\S+", " ", str(text))
@@ -287,8 +300,6 @@ def load_data():
 
     q_regex = re.compile(r"\?|apakah|bagaimana|gimana|kapan|dimana|di mana|berapa|nanya|tanya|info|syarat|cara|link|tautan", re.I)
     r_regex = re.compile(r"mohon|tolong|saran|harap|semoga|minta|usul|sebaiknya|perlu|ditingkatkan", re.I)
-    cta_regex = re.compile(r"klik|daftar|simak|cek|kunjungi|ikuti|gabung|saksikan|tonton|baca|selengkapnya|link di bio|comment|komen", re.I)
-    info_regex = re.compile(r"(\d{1,2}\s*(jan|feb|mar|apr|mei|jun|jul|agu|sep|okt|nov|des)|\d{4}|http|www\.|bit\.ly|s\.id|\d+%|\d+\s*wib)", re.I)
 
     for item in raw_items:
         pid = str(item.get("id") or item.get("shortCode") or "")
@@ -300,8 +311,6 @@ def load_data():
         raw_likes = item.get("likesCount")
         likes_clean = np.nan if (raw_likes is None or raw_likes == -1) else float(raw_likes)
         comments_cnt = int(item.get("commentsCount") or 0)
-        views_raw = item.get("videoPlayCount") if item.get("videoPlayCount") is not None else item.get("videoViewCount")
-        views_clean = float(views_raw) if (views_raw is not None and views_raw >= 0) else np.nan
 
         caption = str(item.get("caption") or "")
         hashtags = item.get("hashtags") or []
@@ -316,14 +325,9 @@ def load_data():
             "timestamp_utc": item.get("timestamp"),
             "likes_clean": likes_clean,
             "commentsCount": comments_cnt,
-            "views_clean": views_clean,
             "eng_raw": (0.0 if np.isnan(likes_clean) else likes_clean) + comments_cnt,
             "caption": caption,
-            "hashtags": hashtags,
-            "cap_chars": len(caption),
-            "n_hashtag": len(hashtags),
-            "has_cta": 1 if cta_regex.search(caption) else 0,
-            "info_score": len(info_regex.findall(caption))
+            "hashtags": hashtags
         })
 
         for cm in (item.get("latestComments") or []):
@@ -355,13 +359,7 @@ def load_data():
         ts_wib = pd.to_datetime(df_posts["timestamp_utc"], utc=True).dt.tz_convert("Asia/Jakarta")
         df_posts["timestamp_wib"] = ts_wib
         df_posts["bulan"] = ts_wib.dt.strftime("%Y-%m")
-        df_posts["hari"] = ts_wib.dt.day_name()
-        df_posts["hour"] = ts_wib.dt.hour
-        df_posts["is_weekend"] = ts_wib.dt.dayofweek.isin([5, 6]).astype(int)
-        df_posts["slot"] = df_posts["hour"].apply(get_time_slot)
-
         df_posts["eng_pct"] = df_posts.groupby("account")["eng_raw"].rank(pct=True) * 100
-        df_posts["view_pct"] = df_posts.groupby("account")["views_clean"].rank(pct=True) * 100
 
     df_comments = pd.DataFrame(comments_list)
     if not df_comments.empty:
@@ -371,7 +369,7 @@ def load_data():
 
 df_posts, df_comments = load_data()
 
-# 5. Live TF-IDF + NMF Topic Modeling & UMass Coherence
+# 5. Live TF-IDF + NMF Topic Modeling & UMass Coherence (k = 3 s.d. 6)
 ID_STOPWORDS = {
     "yang", "dan", "di", "ke", "dari", "ini", "itu", "untuk", "pada", "dengan", "adalah",
     "sebagai", "dalam", "tidak", "akan", "juga", "atau", "ada", "oleh", "sudah", "saat",
@@ -397,16 +395,17 @@ def assign_semantic_topic_label(top_words, t_idx):
     if any(k in words_set for k in ["mangrove", "kebun", "raya", "konservasi", "tanam", "eko", "eco", "run"]):
         return "Kebun Raya Mangrove & Edukasi"
     if any(k in words_set for k in ["inovboyo", "kompetisi", "lomba", "inotek", "penghargaan", "karya", "finalis"]):
-        return "INOVBOYO & Kompetisi Inovasi"
+        return "INOVBOYO Showcase Surabaya"
     if any(k in words_set for k in ["iise", "pameran", "expo", "exhibition", "booth", "showcase", "teknologi"]):
         return "IISE 2026 & Pameran Inovasi"
-    if any(k in words_set for k in ["kebijakan", "policy", "brief", "kajian", "regulasi", "rekomendasi", "perda", "forum"]):
+    if any(k in words_set for k in ["kebijakan", "policy", "brief", "kajian", "regulasi", "rekomendasi", "perda", "forum", "rapat", "koordinasi"]):
         return "Kebijakan & Policy Brief Jatim"
-    if any(k in words_set for k in ["selamat", "memperingati", "merayakan", "nasional", "hut", "dirgahayu", "ramadan", "idul"]):
+    if any(k in words_set for k in ["selamat", "memperingati", "merayakan", "nasional", "hut", "dirgahayu", "ramadan", "idul", "semoga"]):
         return "Ucapan Hari Besar & Kelembagaan"
-    if any(k in words_set for k in ["peneliti", "sains", "nuklir", "antariksa", "hayati", "energi", "pangan", "kesehatan"]):
-        return "Riset, Sains & Isu Nasional"
-    return f"Klaster Tematik {t_idx + 1} ({', '.join(top_words[:2]).title()})"
+    if any(k in words_set for k in ["peneliti", "sains", "nuklir", "antariksa", "hayati", "energi", "pangan", "kesehatan", "teknologi"]):
+        return "Riset, Inovasi & Isu Nasional"
+    # Langsung gunakan kombinasi 3 kata kunci teratas sebagai judul tema tanpa awalan generik
+    return " & ".join([w.title() for w in top_words[:3]])
 
 def compute_umass_coherence(dtm, components_matrix, top_n=8):
     bin_dtm = (dtm > 0).astype(int)
@@ -445,7 +444,7 @@ def run_topic_modeling_pipeline(captions_series):
     count_vec = CountVectorizer(vocabulary=tfidf_vec.vocabulary_)
     X_count = count_vec.fit_transform(cleaned_docs)
 
-    k_candidates = list(range(3, 9))
+    k_candidates = list(range(3, 7))  # k = 3 sampai 6
     coherence_scores = {}
     models_by_k = {}
 
@@ -460,7 +459,7 @@ def run_topic_modeling_pipeline(captions_series):
     best_k = max(coherence_scores, key=coherence_scores.get)
     return coherence_scores, best_k, models_by_k, feature_names
 
-# 6. Muat Artefak Hybrid ML (sentiment_model.pkl, model_metrics.json, comments_labeled.csv)
+# 6. Muat Artefak Hybrid ML
 @st.cache_resource
 def load_ml_model():
     for p in ["sentiment_model.pkl", "assets/sentiment_model.pkl"]:
@@ -491,10 +490,10 @@ model_metrics, df_labeled = load_ml_artifacts()
 # Hitung metrik KPI utama
 total_post = len(df_posts)
 total_clean_comments = len(df_comments)
-median_eng_pct = df_posts["eng_pct"].median() if not df_posts.empty else 0.0
+total_likes_audiens = int(df_posts["likes_clean"].sum()) if not df_posts.empty else 0
 total_akun = df_posts["account"].nunique() if not df_posts.empty else 3
 
-# 7. Hero Banner Interaktif dengan Text Scramble
+# 7. Hero Banner Bersih & Menyatu
 hero_html = f"""
 <!DOCTYPE html>
 <html>
@@ -503,7 +502,7 @@ hero_html = f"""
 <style>
     * {{ box-sizing: border-box; margin: 0; padding: 0; }}
     body {{
-        background-color: transparent;
+        background-color: #070D19;
         font-family: 'Outfit', sans-serif;
         color: #FFFFFF;
         overflow: hidden;
@@ -546,10 +545,11 @@ hero_html = f"""
         display: inline-flex;
         align-items: center;
         gap: 8px;
-        font-size: 0.78rem;
-        color: #34D399;
-        background: rgba(16, 185, 129, 0.12);
-        border: 1px solid rgba(16, 185, 129, 0.3);
+        font-size: 0.8rem;
+        font-weight: 500;
+        color: #E2E8F0;
+        background: rgba(15, 23, 42, 0.85);
+        border: 1px solid rgba(255, 255, 255, 0.12);
         padding: 7px 16px;
         border-radius: 999px;
     }}
@@ -568,19 +568,19 @@ hero_html = f"""
     .hero-card {{
         {banner_bg_css}
         border-radius: 28px;
-        border: 1px solid rgba(255, 255, 255, 0.12);
-        padding: 38px 42px;
+        border: 1px solid rgba(255, 255, 255, 0.06);
+        padding: 44px 44px;
         position: relative;
         overflow: hidden;
-        box-shadow: 0 14px 35px rgba(0, 0, 0, 0.4);
+        box-shadow: inset 0 0 40px #070D19;
     }}
     .pill-instansi {{
         display: inline-flex;
         align-items: center;
         gap: 8px;
-        background: rgba(255, 255, 255, 0.09);
+        background: rgba(255, 255, 255, 0.08);
         backdrop-filter: blur(8px);
-        border: 1px solid rgba(255, 255, 255, 0.16);
+        border: 1px solid rgba(255, 255, 255, 0.14);
         padding: 6px 16px;
         border-radius: 999px;
         font-size: 0.76rem;
@@ -596,10 +596,9 @@ hero_html = f"""
         border-radius: 50%;
     }}
     .hero-title {{
-        font-size: 2.7rem;
+        font-size: 2.85rem;
         font-weight: 700;
         line-height: 1.18;
-        margin-bottom: 14px;
         letter-spacing: -0.4px;
     }}
     .scramble-word {{
@@ -615,13 +614,6 @@ hero_html = f"""
     @keyframes blinkCursor {{
         50% {{ border-color: transparent; }}
     }}
-    .hero-desc {{
-        font-size: 1rem;
-        font-weight: 300;
-        color: #CBD5E1;
-        max-width: 720px;
-        line-height: 1.6;
-    }}
 </style>
 </head>
 <body>
@@ -630,25 +622,22 @@ hero_html = f"""
             <div class="logo-circle">📊</div>
             <div>
                 <div class="brand-title">ANALITIK MEDSOS</div>
-                <div class="brand-sub">BRIDA KOTA SURABAYA • DATA SCIENCE SUITE</div>
+                <div class="brand-sub">BRIDA KOTA SURABAYA</div>
             </div>
         </div>
         <div class="status-badge">
             <span class="pulse-green"></span>
-            NLP &amp; STATISTIKA AKTIF &nbsp;|&nbsp; <span id="live-clock">--:--:-- WIB</span>
+            <span id="live-clock">--:--:-- WIB</span>
         </div>
     </div>
 
     <div class="hero-card">
         <div class="pill-instansi">
-            <span class="dot-red"></span> SOCIAL MEDIA INTELLIGENCE • BRIDA SURABAYA
+            <span class="dot-red"></span> ANALITIK MEDIA SOSIAL • BRIDA SURABAYA
         </div>
         <div class="hero-title">
             Membangun masa depan<br>Surabaya lewat <span id="scramble-text" class="scramble-word">brida</span>
         </div>
-        <p class="hero-desc">
-            Platform analitik media sosial berbasis <b>Statistika Non-Parametrik</b>, <b>Pemodelan Topik NMF</b>, dan <b>Hybrid NLP (IndoRoBERTa &amp; LinearSVC)</b> untuk evaluasi komunikasi publik.
-        </p>
     </div>
 
     <script>
@@ -726,7 +715,7 @@ hero_html = f"""
 </body>
 </html>
 """
-components.html(hero_html, height=345, scrolling=False)
+components.html(hero_html, height=305, scrolling=False)
 
 # 8. Bar 4 Kartu KPI Utama
 k1, k2, k3, k4 = st.columns(4, gap="medium")
@@ -736,7 +725,7 @@ with k1:
         <div class="kpi-icon-box">📊</div>
         <div>
             <div class="kpi-val">{total_post:,}</div>
-            <div class="kpi-label">Total Postingan (JSON)</div>
+            <div class="kpi-label">Total Postingan</div>
         </div>
     </div>
     """, unsafe_allow_html=True)
@@ -746,17 +735,17 @@ with k2:
         <div class="kpi-icon-box kpi-icon-red">💬</div>
         <div>
             <div class="kpi-val">{total_clean_comments:,}</div>
-            <div class="kpi-label">Komentar Bersih Audiens</div>
+            <div class="kpi-label">Komentar Audiens</div>
         </div>
     </div>
     """, unsafe_allow_html=True)
 with k3:
     st.markdown(f"""
     <div class="kpi-card">
-        <div class="kpi-icon-box">📈</div>
+        <div class="kpi-icon-box">❤️</div>
         <div>
-            <div class="kpi-val">{median_eng_pct:.1f}%</div>
-            <div class="kpi-label">Median Persentil Engagement</div>
+            <div class="kpi-val">{total_likes_audiens:,}</div>
+            <div class="kpi-label">Likes Audiens</div>
         </div>
     </div>
     """, unsafe_allow_html=True)
@@ -777,10 +766,10 @@ if "active_tab" not in st.session_state:
 
 st.markdown('<div class="nav-spacer"></div>', unsafe_allow_html=True)
 
-nav1, nav2, nav3, nav_empty = st.columns([1.55, 1.45, 1.5, 3.0])
+nav1, nav2, nav3, nav_empty = st.columns([1.4, 1.4, 1.45, 3.2])
 with nav1:
     if st.button(
-        "⚡ Performa & Uji Statistik",
+        "⚡ Eksplorasi Performa",
         type="primary" if st.session_state.active_tab == "performa" else "secondary",
         use_container_width=True
     ):
@@ -806,16 +795,11 @@ with nav3:
 st.markdown('<div class="nav-spacer"></div>', unsafe_allow_html=True)
 
 # ==============================================================================
-# MODUL 1: EKSPLORASI PERFORMA & UJI STATISTIK NON-PARAMETRIK
+# MODUL 1: EKSPLORASI PERFORMA
 # ==============================================================================
 if st.session_state.active_tab == "performa":
     if df_posts.empty:
-        semua_file = [
-            f"{f} ({os.path.getsize(f)} bytes)"
-            for f in os.listdir(".")
-            if os.path.isfile(f)
-        ]
-        st.error(f"Data JSON belum terbaca. Daftar file di server saat ini: {semua_file}")
+        st.error("Data dataset belum terbaca. Pastikan file JSON sudah terunggah di repository.")
         st.stop()
 
     f_col1, f_col2 = st.columns([1.5, 3.5])
@@ -843,9 +827,9 @@ if st.session_state.active_tab == "performa":
             fig_line = px.line(
                 df_tren, x="bulan", y="likes_clean", color="account", markers=True,
                 color_discrete_map={
-                    "BRIDA Surabaya": "#E63946",
-                    "BRIDA Jatim": "#3B82F6",
-                    "BRIN Indonesia": "#10B981"
+                    "BRIDA Surabaya": "#F43F5E",
+                    "BRIDA Jatim": "#38BDF8",
+                    "BRIN Indonesia": "#34D399"
                 },
                 labels={"bulan": "Bulan (WIB)", "likes_clean": "Median Likes", "account": "Instansi"}
             )
@@ -857,24 +841,20 @@ if st.session_state.active_tab == "performa":
                 xaxis=dict(showgrid=False),
                 yaxis=dict(gridcolor="rgba(255,255,255,0.06)"),
                 margin=dict(t=15, b=10, l=0, r=10),
-                height=310,
+                height=320,
                 legend=dict(orientation="h", y=1.12, x=0)
             )
             st.plotly_chart(fig_line, use_container_width=True)
-            st.markdown("""
-            <div class="note-box">
-                ℹ️ <b>Catatan Metodologi Sampel:</b> Pengambilan data menggunakan metode <i>equal sample size</i> (±400 postingan terbaru per akun) sehingga cakupan rentang waktu berbeda antar instansi (<code>bridajatim</code> mulai Des 2022, <code>brin_indonesia</code> Nov 2025, <code>bridasurabaya</code> Feb 2026).
-            </div>
-            """, unsafe_allow_html=True)
 
     with c_chart2:
         with st.container(border=True):
             st.subheader("Proporsi Format Konten")
             df_tipe = df_view["type"].value_counts().reset_index()
             df_tipe.columns = ["Format", "Jumlah"]
+            # Palet warna lebih lembut (tidak terlalu ngejreng)
             fig_donut = px.pie(
                 df_tipe, values="Jumlah", names="Format", hole=0.55,
-                color_discrete_sequence=["#E63946", "#3B82F6", "#8B5CF6"]
+                color_discrete_sequence=["#38BDF8", "#818CF8", "#F472B6"]
             )
             fig_donut.update_traces(textfont=dict(color="#FFFFFF", size=14, family="Outfit"))
             fig_donut.update_layout(
@@ -883,7 +863,7 @@ if st.session_state.active_tab == "performa":
                 plot_bgcolor="rgba(0,0,0,0)",
                 font=dict(color="#F8FAFC", family="Outfit"),
                 margin=dict(t=15, b=10, l=0, r=0),
-                height=355,
+                height=320,
                 legend=dict(
                     orientation="h", y=-0.12, x=0.5, xanchor="center",
                     font=dict(color="#F8FAFC", size=13, family="Outfit")
@@ -894,63 +874,7 @@ if st.session_state.active_tab == "performa":
     st.markdown('<div style="height: 16px;"></div>', unsafe_allow_html=True)
 
     with st.container(border=True):
-        st.subheader("📐 Ringkasan Uji Statistik Non-Parametrik (Target: Persentil Engagement Intra-Akun)")
-        st.caption("Karena distribusi interaksi media sosial miring tajam (skewed) dan skala pengikut antar instansi berbeda, evaluasi dilakukan menggunakan uji non-parametrik terhadap skor persentil engagement (`eng_pct`).")
-
-        stat_col1, stat_col2 = st.columns(2, gap="medium")
-
-        with stat_col1:
-            st.markdown("**1. Uji Korelasi Rank Spearman (`scipy.stats.spearmanr`)**")
-            fitur_num = [
-                ("cap_chars", "Panjang Karakter Caption"),
-                ("n_hashtag", "Jumlah Hashtag"),
-                ("info_score", "Skor Kelengkapan Info (Angka/Tautan)"),
-                ("hour", "Jam Publikasi (WIB)")
-            ]
-            spearman_rows = []
-            for col_name, label_fitur in fitur_num:
-                sub = df_view[[col_name, "eng_pct"]].dropna()
-                if len(sub) > 5 and sub[col_name].nunique() > 1:
-                    rho, pval = stats.spearmanr(sub[col_name], sub["eng_pct"])
-                    sig = "Signifikan (p < 0.05)" if pval < 0.05 else "Tidak Signifikan"
-                    spearman_rows.append({
-                        "Fitur Konten": label_fitur,
-                        "Koefisien (rho)": round(float(rho), 4),
-                        "p-value": f"{pval:.4e}" if pval < 0.001 else f"{pval:.4f}",
-                        "Status (α = 5%)": sig
-                    })
-            st.dataframe(pd.DataFrame(spearman_rows), use_container_width=True, hide_index=True)
-
-        with stat_col2:
-            st.markdown("**2. Uji Beda Kelompok Kruskal-Wallis (`scipy.stats.kruskal`)**")
-            faktor_kat = [
-                ("type", "Format Konten (Sidecar/Video/Image)"),
-                ("slot", "Slot Waktu Unggah (WIB)"),
-                ("has_cta", "Keberadaan Call-to-Action (CTA)"),
-                ("is_weekend", "Hari Kerja vs Akhir Pekan")
-            ]
-            kw_rows = []
-            for col_name, label_faktor in faktor_kat:
-                groups = [
-                    grp["eng_pct"].dropna().values
-                    for _, grp in df_view.groupby(col_name)
-                    if len(grp["eng_pct"].dropna()) > 0
-                ]
-                if len(groups) >= 2:
-                    h_stat, pval = stats.kruskal(*groups)
-                    sig = "Signifikan (p < 0.05)" if pval < 0.05 else "Tidak Signifikan"
-                    kw_rows.append({
-                        "Faktor Kategorikal": label_faktor,
-                        "H-Statistic": round(float(h_stat), 4),
-                        "p-value": f"{pval:.4e}" if pval < 0.001 else f"{pval:.4f}",
-                        "Status (α = 5%)": sig
-                    })
-            st.dataframe(pd.DataFrame(kw_rows), use_container_width=True, hide_index=True)
-
-    st.markdown('<div style="height: 16px;"></div>', unsafe_allow_html=True)
-
-    with st.container(border=True):
-        st.subheader("🏆 Top 10 Postingan dengan Persentil Engagement Tertinggi")
+        st.subheader("🏆 Top 10 Postingan dengan Interaksi Tertinggi")
         top_posts = df_view.sort_values(by=["eng_pct", "eng_raw"], ascending=False)[
             ["account", "type", "likes_clean", "commentsCount", "eng_pct", "bulan", "caption"]
         ].head(10).copy()
@@ -959,11 +883,11 @@ if st.session_state.active_tab == "performa":
         st.dataframe(top_posts, use_container_width=True, hide_index=True)
 
 # ==============================================================================
-# MODUL 2: TOPIK & HASHTAG (LIVE TF-IDF + NMF + UMASS COHERENCE)
+# MODUL 2: TOPIK & HASHTAG (LIVE TF-IDF + NMF, k = 3 s.d. 6)
 # ==============================================================================
 elif st.session_state.active_tab == "topik":
     if df_posts.empty:
-        st.error("Data JSON tidak terbaca atau kosong.")
+        st.error("Data dataset belum terbaca.")
         st.stop()
 
     coherence_scores, best_k, models_by_k, feature_names = run_topic_modeling_pipeline(df_posts["caption"])
@@ -975,21 +899,21 @@ elif st.session_state.active_tab == "topik":
             selected_k = st.slider(
                 "Jumlah Klaster Topik (k):",
                 min_value=3,
-                max_value=8,
+                max_value=6,
                 value=int(best_k),
-                help="Default otomatis memilih jumlah topik k dengan skor UMass Coherence tertinggi."
+                help="Memilih jumlah klaster topik antara 3 hingga 6."
             )
             st.success(f"Rekomendasi Optimal: **k = {best_k}** (UMass Coherence: `{coherence_scores[best_k]}`)")
 
     with ctrl_col2:
         with st.container(border=True):
-            st.subheader("Kurva Evaluasi UMass Coherence (k = 3 s.d. 8)")
+            st.subheader("Kurva Evaluasi UMass Coherence (k = 3 s.d. 6)")
             df_coh = pd.DataFrame({
                 "Jumlah Topik (k)": list(coherence_scores.keys()),
                 "UMass Coherence": list(coherence_scores.values())
             })
             fig_coh = px.line(df_coh, x="Jumlah Topik (k)", y="UMass Coherence", markers=True)
-            fig_coh.update_traces(line=dict(color="#60A5FA", width=3), marker=dict(size=9, color="#E63946"))
+            fig_coh.update_traces(line=dict(color="#38BDF8", width=3), marker=dict(size=9, color="#F43F5E"))
             fig_coh.update_layout(
                 template="plotly_dark",
                 paper_bgcolor="rgba(0,0,0,0)",
@@ -1030,7 +954,7 @@ elif st.session_state.active_tab == "topik":
         topic_summary_rows.append({
             "Kode": f"T{t_idx + 1}",
             "Label Topik Strategis": semantic_name,
-            "Kata Kunci Utama (TF-IDF NMF)": ", ".join(top_words),
+            "Kata Kunci Utama": ", ".join(top_words),
             "Jumlah Post": len(sub_t),
             "Median Persentil Eng (%)": round(float(sub_t["eng_pct"].median()), 1) if not sub_t.empty else 0.0
         })
@@ -1049,7 +973,7 @@ elif st.session_state.active_tab == "topik":
             fig_tag = px.bar(
                 top_tags.sort_values("Frekuensi"),
                 x="Frekuensi", y="Hashtag", orientation="h",
-                color_discrete_sequence=["#3B82F6"]
+                color_discrete_sequence=["#38BDF8"]
             )
             fig_tag.update_layout(
                 template="plotly_dark",
@@ -1083,7 +1007,7 @@ elif st.session_state.active_tab == "topik":
 
         fig_hm = px.imshow(
             ct_bulan_topik,
-            labels=dict(x="Bulan Publikasi", y="Klaster Topik NMF", color="Pangsa (%)"),
+            labels=dict(x="Bulan Publikasi", y="Klaster Topik", color="Pangsa (%)"),
             color_continuous_scale="RdBu_r",
             aspect="auto",
             text_auto=".0f"
@@ -1099,17 +1023,16 @@ elif st.session_state.active_tab == "topik":
         st.plotly_chart(fig_hm, use_container_width=True)
 
 # ==============================================================================
-# MODUL 3: SIMULASI SENTIMEN & KEBUTUHAN PUBLIK (HYBRID ML)
+# MODUL 3: SIMULASI SENTIMEN & KEBUTUHAN PUBLIK
 # ==============================================================================
 elif st.session_state.active_tab == "sentimen":
-    with st.expander("📋 Evaluasi Arsitektur Hybrid NLP (IndoRoBERTa Teacher → TF-IDF + LinearSVC Student)", expanded=True):
+    with st.expander("📋 Evaluasi Performa Model Klasifikasi Sentimen", expanded=True):
         if model_metrics:
             m1, m2, m3, m4 = st.columns(4)
             m1.metric("Akurasi (5-Fold CV)", f"{model_metrics['accuracy']*100:.2f}%")
             m2.metric("Macro F1-Score", f"{model_metrics['macro_f1']:.4f}")
             m3.metric("Cohen's Kappa", f"{model_metrics['cohen_kappa']:.4f}")
             m4.metric("Total Korpus Latih", f"{model_metrics['total_samples']:,} Komentar")
-            st.caption(f"Teacher Model: `{model_metrics['teacher_model']}` | Student Model: `{model_metrics['student_model']}`")
         else:
             st.info("Artefak `model_metrics.json` dan `sentiment_model.pkl` belum ditemukan. Saat ini simulasi menggunakan mode cadangan otomatis.")
 
@@ -1131,14 +1054,13 @@ elif st.session_state.active_tab == "sentimen":
                 )
 
             if not df_sent_src.empty:
-                ct_sent = pd.crosstab(df_sent_src["account"], df_sent_src["sentimen"])
                 ct_sent_pct = pd.crosstab(df_sent_src["account"], df_sent_src["sentimen"], normalize="index") * 100
                 df_sent_melt = ct_sent_pct.reset_index().melt(id_vars="account", var_name="Sentimen", value_name="Persentase")
 
                 fig_sent = px.bar(
                     df_sent_melt, x="account", y="Persentase", color="Sentimen", barmode="stack",
                     text=df_sent_melt["Persentase"].round(1).astype(str) + "%",
-                    color_discrete_map={"Positif": "#10B981", "Netral": "#64748B", "Negatif": "#E63946"},
+                    color_discrete_map={"Positif": "#34D399", "Netral": "#64748B", "Negatif": "#F43F5E"},
                     labels={"account": "Instansi", "Persentase": "Proporsi (%)"}
                 )
                 fig_sent.update_layout(
@@ -1148,20 +1070,9 @@ elif st.session_state.active_tab == "sentimen":
                     font=dict(color="#F8FAFC", family="Outfit"),
                     yaxis=dict(range=[0, 100], gridcolor="rgba(255,255,255,0.06)"),
                     margin=dict(t=15, b=10, l=0, r=10),
-                    height=310
+                    height=330
                 )
                 st.plotly_chart(fig_sent, use_container_width=True)
-
-                if ct_sent.shape[0] >= 2 and ct_sent.shape[1] >= 2:
-                    chi2, p_chi, dof, _ = stats.chi2_contingency(ct_sent)
-                    n_obs = ct_sent.values.sum()
-                    min_dim = min(ct_sent.shape[0] - 1, ct_sent.shape[1] - 1)
-                    cramers_v = np.sqrt(chi2 / (n_obs * max(min_dim, 1)))
-                    st.markdown(f"""
-                    <div class="note-box">
-                        📐 <b>Uji Asosiasi Chi-Square:</b> &chi;&sup2; = <b>{chi2:.2f}</b> (df = {dof}, p = <b>{p_chi:.4e}</b>) | <b>Cramér's V = {cramers_v:.4f}</b> — Menunjukkan perbedaan proporsi sentimen antar instansi {"signifikan secara statistik" if p_chi < 0.05 else "tidak signifikan"}.
-                    </div>
-                    """, unsafe_allow_html=True)
 
     with s_col2:
         with st.container(border=True):
@@ -1202,7 +1113,7 @@ elif st.session_state.active_tab == "sentimen":
                         hasil = str(ml_model.predict([cleaned_input])[0])
                         if hasattr(ml_model, "predict_proba"):
                             proba = float(np.max(ml_model.predict_proba([cleaned_input])))
-                            conf_str = f"{proba*100:.1f}% (LinearSVC)"
+                            conf_str = f"{proba*100:.1f}%"
                         else:
                             conf_str = "LinearSVC"
                     else:
@@ -1215,7 +1126,7 @@ elif st.session_state.active_tab == "sentimen":
                             hasil = "Positif"
                         else:
                             hasil = "Netral"
-                        conf_str = "Fallback Rule"
+                        conf_str = "Fallback"
 
                     if hasil == "Negatif":
                         st.error(f"Hasil Prediksi: **{hasil}** ({conf_str})")
