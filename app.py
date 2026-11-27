@@ -373,7 +373,6 @@ df_posts, df_comments = load_data()
 
 # 5. Live TF-IDF + NMF Topic Modeling & UMass Coherence
 ID_STOPWORDS = {
-    # Kata tugas & penghubung umum
     "yang", "dan", "di", "ke", "dari", "ini", "itu", "untuk", "pada", "dengan", "adalah",
     "sebagai", "dalam", "tidak", "akan", "juga", "atau", "ada", "oleh", "sudah", "saat",
     "bisa", "lebih", "para", "dapat", "telah", "serta", "bagi", "kami", "kita", "anda",
@@ -381,13 +380,11 @@ ID_STOPWORDS = {
     "bukan", "tapi", "berikut", "jadi", "terus", "hal", "tersebut", "masih", "sangat",
     "semua", "setiap", "antara", "hingga", "sampai", "lewat", "melalui", "tanpa", "pun",
     "apa", "siapa", "kapan", "dimana", "bagaimana", "mengapa", "kenapa", "gimana",
-    # Kata pengisi caption Instagram & bahasa Inggris umum
     "salindia", "slide", "geser", "cek", "simak", "selengkapnya", "link", "bio", "sobat",
     "halo", "yuk", "mari", "instagram", "ig", "com", "https", "http", "www", "info",
     "informasi", "bersama", "menjadi", "upaya", "rangka", "menggelar", "melaksanakan",
     "hadir", "ikut", "cp", "wib", "tahun", "hari", "tanggal", "bulan", "waktu", "kegiatan",
     "acara", "program", "the", "of", "and", "in", "to", "for", "with", "on", "at", "by",
-    # Nama instansi, gelar, & kata generik birokrasi agar topik spesifik ke substansi
     "bridasurabaya", "bridajatim", "brin", "brida", "kota", "surabaya", "jawa", "timur",
     "jatim", "indonesia", "riset", "inovasi", "daerah", "badan", "nasional", "provinsi",
     "prov", "pemprov", "pemkot", "kepala", "bapak", "ibu", "dr", "prof", "ir", "drs",
@@ -397,7 +394,6 @@ ID_STOPWORDS = {
 
 def assign_semantic_topic_label(top_words, t_idx):
     words_set = set(top_words)
-    joined = " ".join(top_words)
     if any(k in words_set for k in ["mangrove", "kebun", "raya", "konservasi", "tanam", "eko", "eco", "run"]):
         return "Kebun Raya Mangrove & Edukasi"
     if any(k in words_set for k in ["inovboyo", "kompetisi", "lomba", "inotek", "penghargaan", "karya", "finalis"]):
@@ -406,7 +402,7 @@ def assign_semantic_topic_label(top_words, t_idx):
         return "IISE 2026 & Pameran Inovasi"
     if any(k in words_set for k in ["kebijakan", "policy", "brief", "kajian", "regulasi", "rekomendasi", "perda", "forum"]):
         return "Kebijakan & Policy Brief Jatim"
-    if any(k in words_set for k in ["selamat", "memperingati", "merayakan", "hari", "nasional", "hut", "dirgahayu", "ramadan", "idul"]):
+    if any(k in words_set for k in ["selamat", "memperingati", "merayakan", "nasional", "hut", "dirgahayu", "ramadan", "idul"]):
         return "Ucapan Hari Besar & Kelembagaan"
     if any(k in words_set for k in ["peneliti", "sains", "nuklir", "antariksa", "hayati", "energi", "pangan", "kesehatan"]):
         return "Riset, Sains & Isu Nasional"
@@ -814,7 +810,12 @@ st.markdown('<div class="nav-spacer"></div>', unsafe_allow_html=True)
 # ==============================================================================
 if st.session_state.active_tab == "performa":
     if df_posts.empty:
-        st.error("Data JSON tidak terbaca atau kosong. Pastikan file JSON dataset sudah terunggah di repository.")
+        semua_file = [
+            f"{f} ({os.path.getsize(f)} bytes)"
+            for f in os.listdir(".")
+            if os.path.isfile(f)
+        ]
+        st.error(f"Data JSON belum terbaca. Daftar file di server saat ini: {semua_file}")
         st.stop()
 
     f_col1, f_col2 = st.columns([1.5, 3.5])
@@ -1007,7 +1008,7 @@ elif st.session_state.active_tab == "topik":
     df_topic_assign = df_posts[["account", "bulan", "eng_pct"]].copy()
     df_topic_assign["topic_idx"] = W_mat.argmax(axis=1)
 
- topic_labels = {}
+    topic_labels = {}
     topic_summary_rows = []
     used_names = {}
     for t_idx in range(selected_k):
@@ -1015,7 +1016,6 @@ elif st.session_state.active_tab == "topik":
         top_words = [feature_names[i] for i in top_word_indices]
         base_label = assign_semantic_topic_label(top_words, t_idx)
 
-        # Pastikan tidak ada dua klaster dengan nama persis sama
         if base_label in used_names:
             used_names[base_label] += 1
             semantic_name = f"{base_label} ({used_names[base_label]})"
@@ -1037,7 +1037,7 @@ elif st.session_state.active_tab == "topik":
 
     df_topic_assign["Topik"] = df_topic_assign["topic_idx"].map(topic_labels)
 
-    t_left, t_right = st.columns([1.1, 1.4], gap="medium")
+    t_left, t_right = st.columns([1.05, 1.45], gap="medium")
     with t_left:
         with st.container(border=True):
             st.subheader("🏷️ Top 10 Hashtag Paling Populer")
@@ -1065,7 +1065,7 @@ elif st.session_state.active_tab == "topik":
 
     with t_right:
         with st.container(border=True):
-            st.subheader("📌 Kata Kunci & Performa Engagement Tiap Topik NMF")
+            st.subheader("📌 Klaster Topik Strategis & Performa Engagement")
             st.dataframe(pd.DataFrame(topic_summary_rows), use_container_width=True, hide_index=True)
 
     st.markdown('<div style="height: 16px;"></div>', unsafe_allow_html=True)
