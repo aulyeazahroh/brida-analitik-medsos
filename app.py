@@ -155,7 +155,7 @@ with nav_right:
         st.rerun()
 
 # Ubah ke True jika ingin menampilkan foto banner_bg.jpg baru; False = latar gelap mulus tanpa garis tepi
-USE_BANNER_IMAGE = False
+USE_BANNER_IMAGE = True
 
 def get_base64_image():
     if not USE_BANNER_IMAGE:
