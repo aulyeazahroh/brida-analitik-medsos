@@ -25,13 +25,14 @@ st.set_page_config(
     initial_sidebar_state="collapsed"
 )
 
-# 2. Helper Gambar Background Banner (Menyatu Tanpa Garis Batas)
+# 2. Helper Gambar Background Banner (Gambar Terlihat di Area Teks & Memudar ke Bayangan Gelap)
 def get_base64_image():
     kandidat_file = [
-        "assetsbanner_bg.jpg",
         "banner_bg.jpg",
-        "assets/assetsbanner_bg.jpg",
-        "assets/banner_bg.jpg"
+        "banner_bg.png",
+        "assetsbanner_bg.jpg",
+        "assets/banner_bg.jpg",
+        "assets/banner_bg.png"
     ]
     for path in kandidat_file:
         if os.path.exists(path):
@@ -46,22 +47,22 @@ if bg_base64:
     banner_bg_css = f"""
         background-color: #070D19;
         background-image: 
-            radial-gradient(ellipse at 78% 50%, rgba(7, 13, 25, 0.25) 0%, rgba(7, 13, 25, 0.88) 68%, #070D19 100%),
-            linear-gradient(90deg, #070D19 0%, rgba(7, 13, 25, 0.85) 45%, rgba(7, 13, 25, 0.35) 100%),
+            linear-gradient(90deg, rgba(7, 13, 25, 0.52) 0%, rgba(7, 13, 25, 0.78) 58%, #070D19 100%),
+            linear-gradient(180deg, rgba(7, 13, 25, 0.30) 0%, rgba(7, 13, 25, 0.85) 100%),
             url("data:image/{bg_ext};base64,{bg_base64}");
         background-size: cover;
-        background-position: center right;
+        background-position: center;
         background-repeat: no-repeat;
     """
 else:
     banner_bg_css = """
         background: 
-            radial-gradient(circle at 82% 35%, rgba(56, 189, 248, 0.14) 0%, transparent 50%),
-            radial-gradient(circle at 90% 75%, rgba(230, 57, 70, 0.14) 0%, transparent 50%),
-            linear-gradient(135deg, #070D19 0%, #0E172A 100%);
+            radial-gradient(circle at 22% 50%, rgba(56, 189, 248, 0.16) 0%, transparent 55%),
+            radial-gradient(circle at 85% 50%, rgba(230, 57, 70, 0.14) 0%, transparent 55%),
+            linear-gradient(135deg, #0E172A 0%, #070D19 100%);
     """
 
-# 3. CSS Tema Modern Dark Navy + Tabel Soft Slate (Tidak Silau)
+# 3. CSS Tema Modern Dark Navy + Komponen Ringkas
 st.markdown("""
 <style>
     @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@500;700&display=swap');
@@ -177,51 +178,17 @@ st.markdown("""
     }
 
     textarea, .stTextArea textarea {
-        background-color: #1E293B !important;
-        color: #F8FAFC !important;
-        caret-color: #38BDF8 !important;
+        background-color: #FFFFFF !important;
+        color: #0F172A !important;
+        caret-color: #0F172A !important;
         border-radius: 16px !important;
-        border: 1px solid rgba(148, 163, 184, 0.25) !important;
+        border: 1px solid #CBD5E1 !important;
         font-family: 'Outfit', sans-serif !important;
         font-size: 0.95rem !important;
     }
     textarea::placeholder, .stTextArea textarea::placeholder {
-        color: #94A3B8 !important;
+        color: #64748B !important;
         opacity: 1 !important;
-    }
-
-    /* Tabel HTML Custom Soft Slate agar tidak putih silau & menyatu dengan dark theme */
-    .table-wrap {
-        width: 100%;
-        overflow-x: auto;
-        border-radius: 16px;
-        border: 1px solid rgba(148, 163, 184, 0.16);
-        background-color: #131E33;
-    }
-    .styled-table {
-        width: 100%;
-        border-collapse: collapse;
-        font-family: 'Outfit', sans-serif;
-        font-size: 0.86rem;
-        color: #E2E8F0;
-    }
-    .styled-table thead tr {
-        background-color: #1B2944;
-        color: #F8FAFC;
-        text-align: left;
-        font-weight: 600;
-        border-bottom: 1px solid rgba(148, 163, 184, 0.2);
-    }
-    .styled-table th, .styled-table td {
-        padding: 11px 14px;
-        border-bottom: 1px solid rgba(148, 163, 184, 0.09);
-        vertical-align: top;
-    }
-    .styled-table tbody tr:nth-of-type(even) {
-        background-color: rgba(30, 41, 59, 0.45);
-    }
-    .styled-table tbody tr:hover {
-        background-color: rgba(56, 189, 248, 0.08);
     }
 
     [data-testid="stVerticalBlockBorderWrapper"],
@@ -283,10 +250,6 @@ st.markdown("""
     }
 </style>
 """, unsafe_allow_html=True)
-
-def render_clean_table(df_to_show):
-    html_tbl = df_to_show.to_html(index=False, escape=True, classes="styled-table")
-    st.markdown(f'<div class="table-wrap">{html_tbl}</div>', unsafe_allow_html=True)
 
 # 4. Pemuatan & Pemrosesan JSON Nested -> df_posts & df_comments
 def map_account_from_url(url, owner=""):
@@ -557,7 +520,7 @@ total_clean_comments = len(df_comments)
 total_likes_audiens = int(df_posts["likes_clean"].sum()) if not df_posts.empty else 0
 total_akun = df_posts["account"].nunique() if not df_posts.empty else 3
 
-# 7. Hero Banner Bersih & Menyatu
+# 7. Hero Banner (Gambar di Area Teks & Memudar Halus ke Bayangan Gelap)
 hero_html = f"""
 <!DOCTYPE html>
 <html>
@@ -632,23 +595,24 @@ hero_html = f"""
     .hero-card {{
         {banner_bg_css}
         border-radius: 28px;
-        border: none;
+        border: 1px solid rgba(255, 255, 255, 0.08);
         padding: 46px 44px;
         position: relative;
         overflow: hidden;
+        box-shadow: 0 16px 36px rgba(0, 0, 0, 0.45);
     }}
     .pill-instansi {{
         display: inline-flex;
         align-items: center;
         gap: 8px;
-        background: rgba(255, 255, 255, 0.08);
+        background: rgba(15, 23, 42, 0.55);
         backdrop-filter: blur(8px);
-        border: 1px solid rgba(255, 255, 255, 0.14);
+        border: 1px solid rgba(255, 255, 255, 0.18);
         padding: 6px 16px;
         border-radius: 999px;
         font-size: 0.76rem;
         font-weight: 500;
-        color: #E2E8F0;
+        color: #F8FAFC;
         letter-spacing: 0.8px;
         margin-bottom: 18px;
     }}
@@ -663,6 +627,7 @@ hero_html = f"""
         font-weight: 700;
         line-height: 1.18;
         letter-spacing: -0.4px;
+        text-shadow: 0 2px 14px rgba(7, 13, 25, 0.65);
     }}
     .scramble-word {{
         font-family: 'Space Grotesk', sans-serif;
@@ -942,9 +907,8 @@ if st.session_state.active_tab == "performa":
         ].head(10).copy()
         top_posts["likes_clean"] = top_posts["likes_clean"].fillna(0).astype(int)
         top_posts["eng_pct"] = top_posts["eng_pct"].round(1)
-        top_posts["caption"] = top_posts["caption"].str.slice(0, 110) + "..."
         top_posts.columns = ["Instansi", "Format", "Likes", "Komentar", "Persentil Eng (%)", "Bulan", "Ringkasan Caption"]
-        render_clean_table(top_posts)
+        st.dataframe(top_posts, use_container_width=True, hide_index=True)
 
 # ==============================================================================
 # MODUL 2: TOPIK & HASHTAG (LIVE TF-IDF + NMF, k = 3 s.d. 6)
@@ -1040,14 +1004,14 @@ elif st.session_state.active_tab == "topik":
                 xaxis=dict(gridcolor="rgba(255,255,255,0.06)"),
                 yaxis=dict(showgrid=False),
                 margin=dict(t=10, b=10, l=0, r=10),
-                height=350
+                height=340
             )
             st.plotly_chart(fig_tag, use_container_width=True)
 
     with t_right:
         with st.container(border=True):
             st.subheader("📌 Klaster Topik Strategis & Performa Engagement")
-            render_clean_table(pd.DataFrame(topic_summary_rows))
+            st.dataframe(pd.DataFrame(topic_summary_rows), use_container_width=True, hide_index=True)
 
     st.markdown('<div style="height: 16px;"></div>', unsafe_allow_html=True)
 
@@ -1083,7 +1047,6 @@ elif st.session_state.active_tab == "topik":
 # MODUL 3: SIMULASI SENTIMEN & KEBUTUHAN PUBLIK
 # ==============================================================================
 elif st.session_state.active_tab == "sentimen":
-    # Kartu Evaluasi Model dengan Judul Terang
     if model_metrics:
         st.markdown(f"""
         <div class="eval-banner">
@@ -1111,7 +1074,7 @@ elif st.session_state.active_tab == "sentimen":
 
     s_col1, s_col2 = st.columns([1.2, 1], gap="medium")
     with s_col1:
-        with st.container(border=True, height=510):
+        with st.container(border=True, height=495):
             st.subheader("📊 Distribusi Sentimen Komentar per Instansi (%)")
             if df_labeled is not None and "sentimen" in df_labeled.columns and "account" in df_labeled.columns:
                 df_sent_src = df_labeled.copy()
@@ -1142,7 +1105,7 @@ elif st.session_state.active_tab == "sentimen":
                     font=dict(color="#F8FAFC", family="Outfit"),
                     yaxis=dict(range=[0, 105], gridcolor="rgba(255,255,255,0.06)"),
                     margin=dict(t=45, b=10, l=0, r=10),
-                    height=390,
+                    height=375,
                     legend=dict(
                         orientation="h",
                         y=1.13,
@@ -1155,7 +1118,7 @@ elif st.session_state.active_tab == "sentimen":
                 st.plotly_chart(fig_sent, use_container_width=True)
 
     with s_col2:
-        with st.container(border=True, height=510):
+        with st.container(border=True, height=495):
             st.subheader("🙋 Kebutuhan Informasi & Aspirasi Publik")
             if not df_comments.empty:
                 needs_summary = df_comments.groupby("account", as_index=False).agg(
@@ -1164,19 +1127,16 @@ elif st.session_state.active_tab == "sentimen":
                     Saran_Pct=("is_request", lambda s: round(s.mean() * 100, 1))
                 )
                 needs_summary.columns = ["Instansi", "Komentar", "Pertanyaan (%)", "Saran (%)"]
-                render_clean_table(needs_summary)
+                st.dataframe(needs_summary, use_container_width=True, hide_index=True)
 
-                st.markdown("<div style='height:12px'></div>", unsafe_allow_html=True)
                 st.markdown("**Contoh Pertanyaan Audiens Teratas:**")
                 top_q = (
                     df_comments[df_comments["is_question"]]
-                    .sort_values(by="likesCount", ascending=False)[["account", "text_raw"]]
+                    .sort_values(by="likesCount", ascending=False)[["account", "text_raw", "likesCount"]]
                     .head(4)
-                    .copy()
                 )
-                top_q["text_raw"] = top_q["text_raw"].str.slice(0, 75) + "..."
-                top_q.columns = ["Instansi", "Komentar Pertanyaan"]
-                render_clean_table(top_q)
+                top_q.columns = ["Instansi", "Komentar Pertanyaan", "Likes"]
+                st.dataframe(top_q, use_container_width=True, hide_index=True)
 
     st.markdown('<div style="height: 16px;"></div>', unsafe_allow_html=True)
 
@@ -1227,8 +1187,4 @@ elif st.session_state.active_tab == "sentimen":
         with st.container(border=True):
             st.subheader("🗄️ Riwayat Analisis (Database SQLite)")
             df_riwayat = ambil_riwayat()
-            if df_riwayat.empty:
-                st.caption("Belum ada riwayat uji sentimen tersimpan.")
-            else:
-                render_clean_table(df_riwayat)
-                
+            st.dataframe(df_riwayat, use_container_width=True, hide_index=True)
