@@ -1488,7 +1488,7 @@ elif st.session_state.active_tab == "sentimen":
             st.subheader("🗄️ Riwayat Analisis")
             df_riwayat = ambil_riwayat()
             if not df_riwayat.empty:
-                kolom_tersedia = [c for c in ["komentar", "sentimen" if c in df_riwayat.columns]
+                kolom_tersedia = [c for c in ["komentar", "sentimen"] if c in df_riwayat.columns]
                 df_riwayat_clean = df_riwayat[kolom_tersedia].copy()
                 rename_map = {
                     "komentar": "Komentar",
