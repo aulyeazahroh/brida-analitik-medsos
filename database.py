@@ -1,8 +1,14 @@
 import sqlite3
+import os
+import tempfile
 import pandas as pd
 from datetime import datetime
 
-DB_NAME = "brida_social.db"
+# Gunakan folder sementara sistem (/tmp) saat di Streamlit Cloud agar memiliki izin tulis (read-write)
+if os.path.exists("/mount/src"):
+    DB_NAME = os.path.join(tempfile.gettempdir(), "brida_social.db")
+else:
+    DB_NAME = "brida_social.db"
 
 def init_db():
     conn = sqlite3.connect(DB_NAME)
@@ -16,11 +22,13 @@ def init_db():
             waktu_input TEXT NOT NULL
         )
     """)
-    # Migrasi kolom otomatis jika database lama sudah ada
-    c.execute("PRAGMA table_info(riwayat_sentimen)")
-    cols = [row[1] for row in c.fetchall()]
-    if "confidence" not in cols:
-        c.execute("ALTER TABLE riwayat_sentimen ADD COLUMN confidence TEXT DEFAULT '-'")
+    try:
+        c.execute("PRAGMA table_info(riwayat_sentimen)")
+        cols = [row[1] for row in c.fetchall()]
+        if "confidence" not in cols:
+            c.execute("ALTER TABLE riwayat_sentimen ADD COLUMN confidence TEXT DEFAULT '-'")
+    except sqlite3.OperationalError:
+        pass
     conn.commit()
     conn.close()
 
