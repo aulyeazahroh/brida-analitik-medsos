@@ -253,16 +253,34 @@ def load_data():
         "assets/dataset_instagram-scraper_2026-11-27_12-29-09-706.json",
         "assets/dataset_instagram-scraper_2026-11-27_12-32-33-998.json"
     ]
-found_files = [p for p in kandidat_json if os.path.exists(p)]
+        found_files = [p for p in kandidat_json if os.path.exists(p) and os.path.getsize(p) > 0]
 if not found_files:
-    found_files = sorted(glob.glob("**/dataset_instagram-scraper_*.json", recursive=True))
+    found_files = sorted([
+        p for p in glob.glob("**/dataset_instagram-scraper_*.json", recursive=True)
+        if os.path.getsize(p) > 0
+    ])
 
 raw_items = []
 for fp in found_files:
-    with open(fp, "r", encoding="utf-8") as f:
-        payload = json.load(f)
-        if isinstance(payload, list):
-            raw_items.extend(payload)
+    with open(fp, "r", encoding="utf-8-sig") as f:
+        content = f.read().strip()
+        if not content:
+            continue
+        try:
+            payload = json.loads(content)
+            if isinstance(payload, list):
+                raw_items.extend(payload)
+            elif isinstance(payload, dict):
+                raw_items.append(payload)
+        except json.JSONDecodeError:
+            # Cadangan jika format JSON Lines (1 objek JSON per baris)
+            for line in content.splitlines():
+                line = line.strip()
+                if line:
+                    try:
+                        raw_items.append(json.loads(line))
+                    except json.JSONDecodeError:
+                        pass
 
     admin_handles = {"bridasurabaya", "bridajatim", "brin_indonesia"}
     posts_list = []
