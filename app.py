@@ -27,7 +27,7 @@ st.set_page_config(
 )
 
 # Ubah ke True jika ingin menampilkan foto banner_bg.jpg baru; False = latar gelap mulus tanpa garis tepi
-USE_BANNER_IMAGE = True
+USE_BANNER_IMAGE = False
 
 def get_base64_image():
     if not USE_BANNER_IMAGE:
@@ -522,7 +522,7 @@ def run_topic_modeling_pipeline(captions_series):
     best_k = max(coherence_scores, key=coherence_scores.get)
     return coherence_scores, best_k, models_by_k, feature_names
 
-# 6. Muat Artefak Hybrid ML & Klasifikasi Sentimen Negation-Aware
+# 6. Muat Artefak Hybrid ML & Hybrid OOV + Negation Guardrail
 @st.cache_resource
 def load_ml_model():
     for p in ["sentiment_model.pkl", "assets/sentiment_model.pkl"]:
@@ -550,30 +550,96 @@ def load_ml_artifacts():
 ml_model = load_ml_model()
 model_metrics, df_labeled = load_ml_artifacts()
 
-def klasifikasi_sentimen_hybrid(raw_text):
-    teks_lower = raw_text.lower().strip()
-    cleaned_input = clean_nlp_text(raw_text)
+NEGATION_WORDS_PATTERN = r"(?:tidak|tak|bukan|jangan|kurang|belum|tanpa|nggak|gak|ga|gk|tdk)"
 
-    frasa_negatif_eksplisit = [
-        r"\b(tidak|gak|nggak|ga|tdk|kurang)\s+(sesuai|jelas|ramah|membantu|maksimal|optimal|adil|transparan|respon|merespon|terawat|bersih|nyaman|puas|bermanfaat|berfungsi)\b",
-        r"\b(kecewa|parah|buruk|jelek|lambat|susah|sulit|minim|sepi|telat|ribet|gagal|hoax|bohong|percuma|sia-sia)\b"
-    ]
-    is_question = "?" in teks_lower or bool(re.match(r"^(apakah|bagaimana|gimana|kapan|dimana|di mana|berapa|nanya|tanya|info|cara)\b", teks_lower))
+STRONG_NEGATIVE_OOV = {
+    "menyeramkan", "seram", "takut", "berbahaya", "bahaya", "kotor", "bau", "rusak",
+    "buruk", "jelek", "parah", "kecewa", "mengecewakan", "lambat", "lemot", "susah",
+    "sulit", "ribet", "mahal", "gagal", "bohong", "hoax", "korupsi", "pecat", "percuma",
+    "mubazir", "sampah", "bocor", "bermasalah", "keluhan", "protes", "komplain", "aneh",
+    "ngawur", "kacau", "mengecoh"
+}
 
-    if not is_question and any(re.search(pat, teks_lower) for pat in frasa_negatif_eksplisit):
-        return "Negatif"
+STRONG_POSITIVE_WORDS = {
+    "bagus", "keren", "mantap", "hebat", "luar biasa", "bermanfaat", "inspiratif",
+    "membantu", "memuaskan", "apresiasi", "sukses", "juara", "bangga", "terbaik",
+    "ramah", "bersih", "nyaman"
+}
 
-    if ml_model is not None and cleaned_input:
-        hasil = str(ml_model.predict([cleaned_input])[0])
-        if hasil == "Netral" and not is_question:
-            if any(k in teks_lower for k in ["tidak sesuai", "gak sesuai", "nggak sesuai", "tidak jelas", "kurang jelas", "tidak puas"]):
-                return "Negatif"
-        return hasil
+NEGATION_PHRASE_REGEX = re.compile(
+    r"\b(?:tidak|tak|gak|ga|nggak|tdk|kurang|belum|bukan)(?:\s+|_)"
+    r"(?:sesuai|jelas|bagus|baik|bermanfaat|informatif|ramah|aman|nyaman|profesional|maksimal|optimal|efektif|tepat|relevan|layak|transparan|cepat|tanggap|berempati)\b",
+    re.I
+)
 
-    kata_positif = ["bagus", "membantu", "keren", "mantap", "bermanfaat", "inovatif", "informatif", "hebat", "sukses", "inspiratif", "cepat", "jelas", "terbaik", "apresiasi", "dukung", "bangga", "selamat"]
-    if any(k in teks_lower for k in kata_positif):
-        return "Positif"
-    return "Netral"
+def preprocess_sentiment_input(text: str) -> str:
+    t = str(text).lower()
+    t = re.sub(r"http\S+|www\.\S+", " ", t)
+    t = re.sub(r"@\w+|#\w+", " ", t)
+    t = re.sub(r"[^a-z0-9\s?!]", " ", t)
+    t = re.sub(r"\s+", " ", t).strip()
+    t = re.sub(rf"\b({NEGATION_WORDS_PATTERN})\s+([a-z0-9]+)\b", r"\1_\2", t)
+    return t
+
+def predict_sentiment_hybrid(text: str, model):
+    """
+    Hybrid Sentiment Classifier:
+    1. Preprocessing token negasi (tidak_<kata>, kurang_<kata>, dll.)
+    2. Prediksi dasar & probabilitas dari Calibrated LinearSVC
+    3. Lexicon & Negation Guardrail untuk menangani OOV & kalimat negasi
+    """
+    raw_lower = str(text).lower().strip()
+    proc_text = preprocess_sentiment_input(text)
+
+    # Deteksi pertanyaan informasional murni
+    is_question = "?" in raw_lower or bool(
+        re.match(r"^(apakah|bagaimana|gimana|kapan|dimana|di mana|berapa|nanya|tanya|info|syarat|cara)\b", raw_lower)
+    )
+
+    # Langkah 2: Hitung prediksi dasar dan skor probabilitas dari model ML
+    ml_label = "Netral"
+    ml_conf = 0.55
+    if model is not None and proc_text:
+        ml_label = str(model.predict([proc_text])[0])
+        if hasattr(model, "predict_proba"):
+            probs = model.predict_proba([proc_text])[0]
+            ml_conf = float(np.max(probs))
+        elif hasattr(model, "decision_function"):
+            df_scores = model.decision_function([proc_text])[0]
+            exp_scores = np.exp(df_scores - np.max(df_scores))
+            ml_conf = float(np.max(exp_scores / np.sum(exp_scores)))
+
+    # Langkah 3: Lexicon & Negation Guardrail
+    has_negation_phrase = bool(NEGATION_PHRASE_REGEX.search(raw_lower)) or bool(NEGATION_PHRASE_REGEX.search(proc_text))
+
+    tokens = set(re.findall(r"[a-z_]+", proc_text))
+    neg_hits = len(tokens.intersection(STRONG_NEGATIVE_OOV))
+    pos_hits = sum(1 for kw in STRONG_POSITIVE_WORDS if re.search(rf"\b{re.escape(kw)}\b", raw_lower))
+
+    # Langkah 4: Aturan Keputusan Hybrid
+    # Prioritas 1: Deteksi frasa negasi negatif eksplisit
+    if has_negation_phrase and not is_question:
+        cal_conf = max(0.84, round(1.0 - ml_conf, 4) if ml_label != "Negatif" else ml_conf)
+        return "Negatif", cal_conf, "Hybrid Guardrail: Deteksi Frasa Negasi"
+
+    # Prioritas 2: Kalimat tanya informasional tanpa kata sifat negatif/positif kuat
+    if is_question and neg_hits == 0 and pos_hits == 0:
+        return "Netral", max(0.75, ml_conf if ml_label == "Netral" else 0.78), "Hybrid Guardrail: Pertanyaan Informasional"
+
+    # Prioritas 3: Koreksi OOV Negatif Kuat
+    if neg_hits > pos_hits and (
+        (ml_label != "Negatif" and ml_conf < 0.80) or any(w in tokens for w in STRONG_NEGATIVE_OOV)
+    ):
+        cal_conf = max(0.78, round(1.0 - ml_conf, 4) if ml_label != "Negatif" else ml_conf)
+        return "Negatif", cal_conf, "Hybrid ML + Guardrail (OOV Negatif)"
+
+    # Prioritas 4: Koreksi Positif Kuat jika probabilitas ML rendah
+    if pos_hits > neg_hits and neg_hits == 0 and (ml_conf < 0.65 or ml_label != "Positif"):
+        cal_conf = max(0.76, ml_conf if ml_label == "Positif" else 0.80)
+        return "Positif", cal_conf, "Hybrid ML + Guardrail (Leksikon Positif)"
+
+    # Default: Hasil asli Calibrated LinearSVC
+    return ml_label, ml_conf, "Model ML: TF-IDF + Calibrated LinearSVC"
 
 # Helper Perhitungan Uji Statistik Non-Parametrik Tab 1
 def compute_nonparametric_tests(df_subset):
@@ -1141,7 +1207,6 @@ elif st.session_state.active_tab == "topik":
         top_words = [feature_names[i] for i in top_word_indices]
         inferred_name = infer_topic_label(top_words)
 
-        # Jika dua topik berbeda memiliki kemiripan kata kunci sehingga label dasarnya sama, tambahkan pembeda kata kunci teratas
         if inferred_name in used_label_counts:
             used_label_counts[inferred_name] += 1
             semantic_name = f"{inferred_name} ({top_words[0].title()})"
@@ -1353,17 +1418,19 @@ elif st.session_state.active_tab == "sentimen":
             )
             if st.button("⚡ Analisis & Simpan ke SQLite", type="primary", use_container_width=True):
                 if input_teks.strip():
-                    hasil = klasifikasi_sentimen_hybrid(input_teks)
+                    hasil, conf_val, sumber_keputusan = predict_sentiment_hybrid(input_teks, ml_model)
+                    conf_str = f"{conf_val * 100:.1f}%"
+                    pesan_hasil = f"Hasil Prediksi: **{hasil}** (Confidence: **{conf_str}** | {sumber_keputusan})"
 
                     if hasil == "Negatif":
-                        st.error(f"Hasil Prediksi Sentimen: **{hasil}**")
+                        st.error(pesan_hasil)
                     elif hasil == "Positif":
-                        st.success(f"Hasil Prediksi Sentimen: **{hasil}**")
+                        st.success(pesan_hasil)
                     else:
-                        st.info(f"Hasil Prediksi Sentimen: **{hasil}**")
+                        st.info(pesan_hasil)
 
-                    simpan_prediksi(input_teks, hasil, "-")
-                    st.toast(f"Tersimpan: {hasil}", icon="✅")
+                    simpan_prediksi(input_teks, hasil, conf_str)
+                    st.toast(f"Tersimpan: {hasil} ({conf_str})", icon="✅")
                 else:
                     st.warning("Silakan ketik komentar terlebih dahulu.")
 
@@ -1372,9 +1439,14 @@ elif st.session_state.active_tab == "sentimen":
             st.subheader("🗄️ Riwayat Analisis (Database SQLite)")
             df_riwayat = ambil_riwayat()
             if not df_riwayat.empty:
-                kolom_tampil = [c for c in ["komentar", "sentimen"] if c in df_riwayat.columns]
-                df_riwayat_clean = df_riwayat[kolom_tampil].copy()
-                df_riwayat_clean.columns = ["Komentar", "Sentimen"]
+                kolom_tersedia = [c for c in ["komentar", "sentimen", "confidence"] if c in df_riwayat.columns]
+                df_riwayat_clean = df_riwayat[kolom_tersedia].copy()
+                rename_map = {
+                    "komentar": "Komentar",
+                    "sentimen": "Sentimen",
+                    "confidence": "Confidence"
+                }
+                df_riwayat_clean.rename(columns=rename_map, inplace=True)
                 st.dataframe(df_riwayat_clean, use_container_width=True, hide_index=True)
             else:
-                st.dataframe(pd.DataFrame(columns=["Komentar", "Sentimen"]), use_container_width=True, hide_index=True)
+                st.dataframe(pd.DataFrame(columns=["Komentar", "Sentimen", "Confidence"]), use_container_width=True, hide_index=True)
