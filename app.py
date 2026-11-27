@@ -20,15 +20,18 @@ init_db()
 
 # 1. Konfigurasi Halaman Full-Width
 st.set_page_config(
-    page_title="Analitik Medsos — BRIDA Kota Surabaya",
-    page_icon="🍥",
+    page_title="Analitik Medsos — BRIDA Surabaya",
+    page_icon="📊",
     layout="wide",
     initial_sidebar_state="collapsed"
 )
 
-# 2. Konfigurasi Tema Dinamis (Dark Mode & Light Mode)
-if "is_light_mode" not in st.session_state:
-    st.session_state.is_light_mode = False
+# 2. State Tema & Tab Navigasi
+if "is_light" not in st.session_state:
+    st.session_state.is_light = False
+
+if "active_tab" not in st.session_state:
+    st.session_state.active_tab = "performa"
 
 DARK_THEME = {
     "bg_main": "#070D19",
@@ -47,10 +50,16 @@ DARK_THEME = {
         radial-gradient(circle at 75% 35%, rgba(99, 102, 241, 0.12) 0%, transparent 50%),
         linear-gradient(135deg, #0F1A2E 0%, #091120 60%, #070D19 100%)
     """,
-    "sec_btn_bg": "#FFFFFF",
-    "sec_btn_text": "#0F172A",
-    "sec_btn_border": "#E2E8F0",
-    "sec_btn_hover": "#F1F5F9",
+    "nav_inactive_bg": "rgba(255, 255, 255, 0.06)",
+    "nav_inactive_text": "#CBD5E1",
+    "nav_inactive_border": "rgba(255, 255, 255, 0.10)",
+    "nav_inactive_hover": "rgba(255, 255, 255, 0.12)",
+    "nav_active_bg": "linear-gradient(90deg, #E63946 0%, #DC2626 100%)",
+    "nav_active_text": "#FFFFFF",
+    "nav_active_border": "#E63946",
+    "nav_active_shadow": "0 4px 16px rgba(230, 57, 70, 0.38)",
+    "clock_bg": "rgba(15, 23, 42, 0.85)",
+    "clock_text": "#E2E8F0",
     "input_bg": "#FFFFFF",
     "input_text": "#0F172A",
     "input_border": "#CBD5E1"
@@ -71,43 +80,160 @@ LIGHT_THEME = {
     "hero_fallback_bg": """
         radial-gradient(circle at 18% 50%, rgba(56, 189, 248, 0.22) 0%, transparent 52%),
         radial-gradient(circle at 75% 35%, rgba(230, 57, 70, 0.20) 0%, transparent 50%),
-        linear-gradient(135deg, #0F172A 0%, #1E293B 60%, #0F172A 100%)
+        linear-gradient(135deg, #0F1A2E 0%, #1E293B 60%, #0F172A 100%)
     """,
-    "sec_btn_bg": "#FFFFFF",
-    "sec_btn_text": "#0F172A",
-    "sec_btn_border": "#CBD5E1",
-    "sec_btn_hover": "#E2E8F0",
+    "nav_inactive_bg": "rgba(15, 23, 42, 0.05)",
+    "nav_inactive_text": "#475569",
+    "nav_inactive_border": "rgba(15, 23, 42, 0.08)",
+    "nav_inactive_hover": "rgba(15, 23, 42, 0.10)",
+    "nav_active_bg": "linear-gradient(90deg, #E63946 0%, #DC2626 100%)",
+    "nav_active_text": "#FFFFFF",
+    "nav_active_border": "#E63946",
+    "nav_active_shadow": "0 4px 14px rgba(230, 57, 70, 0.30)",
+    "clock_bg": "#FFFFFF",
+    "clock_text": "#0F172A",
     "input_bg": "#FFFFFF",
     "input_text": "#0F172A",
     "input_border": "#CBD5E1"
 }
 
-# Header Atas + Toggle Tema di Pojok Kanan Atas
-top_left, top_right = st.columns([6.5, 1.5], vertical_alignment="center")
-with top_left:
+# Gunakan state sebelum render widget agar sinkron pada siklus rerun
+theme = LIGHT_THEME if st.session_state.is_light else DARK_THEME
+
+# 3. TOP NAVBAR 1 BARIS (GAYA LUMIO): BRAND | MENU NAVIGASI | THEME SWITCHER & JAM WIB
+nav_left, nav_mid, nav_right = st.columns([2.4, 4.6, 2.2], vertical_alignment="center")
+
+with nav_left:
     st.markdown(
         f"""
-        <div style="display:flex; align-items:center; gap:12px; padding:2px 0;">
-            <div style="width:40px; height:40px; background:linear-gradient(135deg, #E63946 0%, #991B1B 100%);
+        <div style="display:flex; align-items:center; gap:11px; white-space:nowrap;">
+            <div style="width:38px; height:38px; background:linear-gradient(135deg, #E63946 0%, #991B1B 100%);
                         border-radius:50%; display:flex; align-items:center; justify-content:center;
-                        font-weight:800; font-size:1.15rem; color:#FFFFFF; box-shadow:0 0 16px rgba(230, 57, 70, 0.45);">
+                        font-weight:800; font-size:1.1rem; color:#FFFFFF; flex-shrink:0;
+                        box-shadow:0 0 14px rgba(230, 57, 70, 0.42);">
                 📊
             </div>
             <div>
-                <div style="font-weight:700; font-size:1.1rem; letter-spacing:0.6px; line-height:1.2;">ANALITIK MEDSOS</div>
-                <div style="font-size:0.72rem; opacity:0.75; letter-spacing:1.2px;">BRIDA KOTA SURABAYA</div>
+                <div style="font-weight:700; font-size:1.02rem; letter-spacing:0.5px; line-height:1.18;">ANALITIK MEDSOS</div>
+                <div style="font-size:0.68rem; opacity:0.72; letter-spacing:1.1px;">BRIDA KOTA SURABAYA</div>
             </div>
         </div>
         """,
         unsafe_allow_html=True
     )
-with top_right:
-    is_light = st.toggle("☀️ Mode Terang", key="is_light_mode")
 
-theme = LIGHT_THEME if is_light else DARK_THEME
+with nav_mid:
+    m1, m2, m3 = st.columns(3, gap="small")
+    with m1:
+        if st.button(
+            "Eksplorasi Performa",
+            type="primary" if st.session_state.active_tab == "performa" else "secondary",
+            use_container_width=True
+        ):
+            st.session_state.active_tab = "performa"
+            st.rerun()
+    with m2:
+        if st.button(
+            "Topik NMF & Hashtag",
+            type="primary" if st.session_state.active_tab == "topik" else "secondary",
+            use_container_width=True
+        ):
+            st.session_state.active_tab = "topik"
+            st.rerun()
+    with m3:
+        if st.button(
+            "Sentimen & Aspirasi",
+            type="primary" if st.session_state.active_tab == "sentimen" else "secondary",
+            use_container_width=True
+        ):
+            st.session_state.active_tab = "sentimen"
+            st.rerun()
+
+with nav_right:
+    r_theme, r_clock = st.columns([1.05, 1.35], vertical_alignment="center", gap="small")
+    with r_theme:
+        t_moon, t_sw, t_sun = st.columns([0.55, 1.0, 0.55], vertical_alignment="center", gap="small")
+        with t_moon:
+            st.markdown("<div style='text-align:right; font-size:0.95rem; line-height:1;'>🌙</div>", unsafe_allow_html=True)
+        with t_sw:
+            is_light_val = st.toggle(
+                "Theme",
+                value=st.session_state.is_light,
+                key="theme_toggle",
+                label_visibility="collapsed"
+            )
+            if is_light_val != st.session_state.is_light:
+                st.session_state.is_light = is_light_val
+                st.rerun()
+        with t_sun:
+            st.markdown("<div style='text-align:left; font-size:0.95rem; line-height:1;'>☀️</div>", unsafe_allow_html=True)
+
+    with r_clock:
+        clock_html = f"""
+        <!DOCTYPE html>
+        <html>
+        <head>
+        <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600&display=swap" rel="stylesheet">
+        <style>
+            * {{ box-sizing: border-box; margin: 0; padding: 0; }}
+            body {{
+                background: transparent;
+                font-family: 'Outfit', sans-serif;
+                display: flex;
+                justify-content: flex-end;
+                align-items: center;
+                height: 36px;
+                overflow: hidden;
+            }}
+            .clock-pill {{
+                display: inline-flex;
+                align-items: center;
+                gap: 7px;
+                font-size: 0.78rem;
+                font-weight: 600;
+                color: {theme['clock_text']};
+                background: {theme['clock_bg']};
+                border: 1px solid {theme['border']};
+                padding: 6px 13px;
+                border-radius: 999px;
+                white-space: nowrap;
+            }}
+            .pulse-dot {{
+                width: 7px;
+                height: 7px;
+                background: #34D399;
+                border-radius: 50%;
+                animation: pulse 1.8s infinite;
+                flex-shrink: 0;
+            }}
+            @keyframes pulse {{
+                0% {{ box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.75); }}
+                70% {{ box-shadow: 0 0 0 7px rgba(52, 211, 153, 0); }}
+                100% {{ box-shadow: 0 0 0 0 rgba(52, 211, 153, 0); }}
+            }}
+        </style>
+        </head>
+        <body>
+            <div class="clock-pill">
+                <span class="pulse-dot"></span>
+                <span id="nav-clock">--:--:-- WIB</span>
+            </div>
+            <script>
+                function updateNavClock() {{
+                    const now = new Date();
+                    const jam = now.toLocaleTimeString('id-ID', {{ hour12: false }});
+                    document.getElementById('nav-clock').innerText = jam + ' WIB';
+                }}
+                setInterval(updateNavClock, 1000);
+                updateNavClock();
+            </script>
+        </body>
+        </html>
+        """
+        components.html(clock_html, height=38, scrolling=False)
 
 # Ubah ke True jika ingin menampilkan foto banner_bg.jpg baru; False = latar gelap mulus tanpa garis tepi
-USE_BANNER_IMAGE = True
+USE_BANNER_IMAGE = False
 
 def get_base64_image():
     if not USE_BANNER_IMAGE:
@@ -142,7 +268,7 @@ else:
         background: {theme['hero_fallback_bg']};
     """
 
-# 3. CSS Dinamis Full-Width & Dark/Light Mode
+# 4. CSS Dinamis Full-Width, Top Navbar Lumio Style & Dark/Light Mode
 st.markdown(f"""
 <style>
     @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@500;700&display=swap');
@@ -165,7 +291,7 @@ st.markdown(f"""
         width: 100% !important;
         padding-left: 2rem !important;
         padding-right: 2rem !important;
-        padding-top: 1.5rem !important;
+        padding-top: 1.1rem !important;
         padding-bottom: 2.5rem !important;
     }}
 
@@ -225,45 +351,63 @@ st.markdown(f"""
         text-transform: uppercase;
     }}
 
-    .nav-spacer {{ height: 22px; width: 100%; }}
-
+    /* Styling Pill Navbar Gaya Lumio (Glassmorphism halus & anti-wrap di layar 13-15 inci) */
     div[data-testid="stButton"] > button {{
         border-radius: 999px !important;
-        padding: 10px 26px !important;
+        padding: 8px 14px !important;
+        min-height: 38px !important;
         font-family: 'Outfit', sans-serif !important;
-        font-size: 0.92rem !important;
+        font-size: 0.86rem !important;
         font-weight: 600 !important;
         white-space: nowrap !important;
-        transition: all 0.25s ease !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+        transition: all 0.22s ease !important;
     }}
     div[data-testid="stButton"] > button[kind="secondary"] {{
-        background-color: {theme['sec_btn_bg']} !important;
-        border: 1px solid {theme['sec_btn_border']} !important;
-        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08) !important;
+        background: {theme['nav_inactive_bg']} !important;
+        backdrop-filter: blur(10px) !important;
+        border: 1px solid {theme['nav_inactive_border']} !important;
+        box-shadow: none !important;
     }}
     div[data-testid="stButton"] > button[kind="secondary"] p,
     div[data-testid="stButton"] > button[kind="secondary"] span,
     div[data-testid="stButton"] > button[kind="secondary"] div {{
-        color: {theme['sec_btn_text']} !important;
+        color: {theme['nav_inactive_text']} !important;
+        white-space: nowrap !important;
     }}
     div[data-testid="stButton"] > button[kind="secondary"]:hover {{
-        background-color: {theme['sec_btn_hover']} !important;
-        border-color: #E63946 !important;
-        transform: translateY(-2px);
+        background: {theme['nav_inactive_hover']} !important;
+        border-color: rgba(230, 57, 70, 0.45) !important;
+        transform: translateY(-1px);
     }}
     div[data-testid="stButton"] > button[kind="primary"] {{
-        background: linear-gradient(90deg, #E63946 0%, #DC2626 100%) !important;
-        border: 1px solid #E63946 !important;
-        box-shadow: 0 4px 16px rgba(230, 57, 70, 0.35) !important;
+        background: {theme['nav_active_bg']} !important;
+        border: 1px solid {theme['nav_active_border']} !important;
+        box-shadow: {theme['nav_active_shadow']} !important;
     }}
     div[data-testid="stButton"] > button[kind="primary"] p,
     div[data-testid="stButton"] > button[kind="primary"] span,
     div[data-testid="stButton"] > button[kind="primary"] div {{
-        color: #FFFFFF !important;
+        color: {theme['nav_active_text']} !important;
+        white-space: nowrap !important;
     }}
     div[data-testid="stButton"] > button[kind="primary"]:hover {{
-        transform: translateY(-2px);
+        transform: translateY(-1px);
         box-shadow: 0 6px 20px rgba(230, 57, 70, 0.48) !important;
+    }}
+
+    /* Rapatkan st.toggle di Top Navbar agar 🌙 [toggle] ☀️ sejajar vertikal & hemat ruang */
+    div[data-testid="stToggle"] {{
+        display: flex !important;
+        justify-content: center !important;
+        align-items: center !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }}
+    div[data-testid="stToggle"] label {{
+        margin: 0 !important;
+        padding: 0 !important;
     }}
 
     textarea, .stTextArea textarea {{
@@ -355,7 +499,7 @@ st.markdown(f"""
 </style>
 """, unsafe_allow_html=True)
 
-# 4. Pemuatan & Pemrosesan JSON Nested -> df_posts & df_comments + Ekstraksi Fitur Statistik
+# 5. Pemuatan & Pemrosesan JSON Nested -> df_posts & df_comments + Ekstraksi Fitur Statistik
 def map_account_from_url(url, owner=""):
     u = f"{str(url).lower()} {str(owner).lower()}"
     if "bridasurabaya" in u:
@@ -521,7 +665,7 @@ def load_data():
 
 df_posts, df_comments = load_data()
 
-# 5. Live TF-IDF + NMF Topic Modeling & Dynamic Keyword-Based Topic Labeling
+# 6. Live TF-IDF + NMF Topic Modeling & Dynamic Keyword-Based Topic Labeling
 ID_STOPWORDS = {
     "yang", "dan", "di", "ke", "dari", "ini", "itu", "untuk", "pada", "dengan", "adalah",
     "sebagai", "dalam", "tidak", "akan", "juga", "atau", "ada", "oleh", "sudah", "saat",
@@ -619,7 +763,7 @@ def run_topic_modeling_pipeline(captions_series):
     best_k = max(coherence_scores, key=coherence_scores.get)
     return coherence_scores, best_k, models_by_k, feature_names
 
-# 6. Muat Artefak Hybrid ML & Hybrid OOV + Negation Guardrail
+# 7. Muat Artefak Hybrid ML & Hybrid OOV + Negation Guardrail
 @st.cache_resource
 def load_ml_model():
     for p in ["sentiment_model.pkl", "assets/sentiment_model.pkl"]:
@@ -783,7 +927,7 @@ total_clean_comments = len(df_comments)
 total_likes_audiens = int(df_posts["likes_clean"].sum()) if not df_posts.empty else 0
 total_akun = df_posts["account"].nunique() if not df_posts.empty else 3
 
-# 7. Hero Banner (Kontras Tetap Terjaga di Dark & Light Mode)
+# 8. Hero Banner (Kontras Tetap Terjaga di Dark & Light Mode)
 hero_html = f"""
 <!DOCTYPE html>
 <html>
@@ -800,7 +944,7 @@ hero_html = f"""
     .hero-card {{
         border-radius: 28px;
         border: none;
-        padding: 46px 44px;
+        padding: 44px 44px;
         position: relative;
         overflow: hidden;
         background-color: #0F172A;
@@ -817,9 +961,6 @@ hero_html = f"""
     .hero-content {{
         position: relative;
         z-index: 1;
-        display: flex;
-        justify-content: space-between;
-        align-items: flex-start;
     }}
     .pill-instansi {{
         display: inline-flex;
@@ -835,30 +976,6 @@ hero_html = f"""
         color: #F8FAFC;
         letter-spacing: 0.8px;
         margin-bottom: 18px;
-    }}
-    .status-badge {{
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        font-size: 0.8rem;
-        font-weight: 500;
-        color: #F8FAFC;
-        background: rgba(15, 23, 42, 0.78);
-        border: 1px solid rgba(255, 255, 255, 0.16);
-        padding: 7px 16px;
-        border-radius: 999px;
-    }}
-    .pulse-green {{
-        width: 8px;
-        height: 8px;
-        background: #34D399;
-        border-radius: 50%;
-        animation: pulse 1.8s infinite;
-    }}
-    @keyframes pulse {{
-        0% {{ box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.75); }}
-        70% {{ box-shadow: 0 0 0 8px rgba(52, 211, 153, 0); }}
-        100% {{ box-shadow: 0 0 0 0 rgba(52, 211, 153, 0); }}
     }}
     .dot-red {{
         width: 8px;
@@ -891,30 +1008,16 @@ hero_html = f"""
 <body>
     <div class="hero-card">
         <div class="hero-content">
-            <div>
-                <div class="pill-instansi">
-                    <span class="dot-red"></span> ANALITIK MEDIA SOSIAL • BRIDA SURABAYA
-                </div>
-                <div class="hero-title">
-                    Membangun masa depan<br>Surabaya lewat <span id="scramble-text" class="scramble-word">inovasi</span>
-                </div>
+            <div class="pill-instansi">
+                <span class="dot-red"></span> ANALITIK MEDIA SOSIAL • BRIDA SURABAYA
             </div>
-            <div class="status-badge">
-                <span class="pulse-green"></span>
-                <span id="live-clock">--:--:-- WIB</span>
+            <div class="hero-title">
+                Membangun masa depan<br>Surabaya lewat <span id="scramble-text" class="scramble-word">inovasi</span>
             </div>
         </div>
     </div>
 
     <script>
-        function updateClock() {{
-            const now = new Date();
-            const jam = now.toLocaleTimeString('id-ID', {{ hour12: false }});
-            document.getElementById('live-clock').innerText = jam + ' WIB';
-        }}
-        setInterval(updateClock, 1000);
-        updateClock();
-
         class TextScramble {{
             constructor(el) {{
                 this.el = el;
@@ -981,9 +1084,9 @@ hero_html = f"""
 </body>
 </html>
 """
-components.html(hero_html, height=250, scrolling=False)
+components.html(hero_html, height=245, scrolling=False)
 
-# 8. Bar 4 Kartu KPI Utama
+# 9. Bar 4 Kartu KPI Utama (Langsung diikuti konten tab tanpa barisan tombol kedua)
 k1, k2, k3, k4 = st.columns(4, gap="medium")
 with k1:
     st.markdown(f"""
@@ -1026,39 +1129,7 @@ with k4:
     </div>
     """, unsafe_allow_html=True)
 
-# 9. Navigasi Pill Menu
-if "active_tab" not in st.session_state:
-    st.session_state.active_tab = "performa"
-
-st.markdown('<div class="nav-spacer"></div>', unsafe_allow_html=True)
-
-nav1, nav2, nav3, nav_empty = st.columns([1.4, 1.4, 1.45, 3.8])
-with nav1:
-    if st.button(
-        "⚡ Eksplorasi Performa",
-        type="primary" if st.session_state.active_tab == "performa" else "secondary",
-        use_container_width=True
-    ):
-        st.session_state.active_tab = "performa"
-        st.rerun()
-with nav2:
-    if st.button(
-        "🏷️ Topik NMF & Hashtag",
-        type="primary" if st.session_state.active_tab == "topik" else "secondary",
-        use_container_width=True
-    ):
-        st.session_state.active_tab = "topik"
-        st.rerun()
-with nav3:
-    if st.button(
-        "🧠 Sentimen & Aspirasi",
-        type="primary" if st.session_state.active_tab == "sentimen" else "secondary",
-        use_container_width=True
-    ):
-        st.session_state.active_tab = "sentimen"
-        st.rerun()
-
-st.markdown('<div class="nav-spacer"></div>', unsafe_allow_html=True)
+st.markdown('<div style="height: 22px;"></div>', unsafe_allow_html=True)
 
 # ==============================================================================
 # MODUL 1: EKSPLORASI PERFORMA
@@ -1096,8 +1167,8 @@ if st.session_state.active_tab == "performa":
 
             color_map_akun = {
                 "BRIDA Surabaya": "#F43F5E",
-                "BRIDA Jatim": "#0284C7" if is_light else "#38BDF8",
-                "BRIN Indonesia": "#059669" if is_light else "#34D399"
+                "BRIDA Jatim": "#0284C7" if st.session_state.is_light else "#38BDF8",
+                "BRIN Indonesia": "#059669" if st.session_state.is_light else "#34D399"
             }
 
             if mode_tren == "Median Persentil Engagement (%)":
@@ -1149,7 +1220,7 @@ if st.session_state.active_tab == "performa":
             df_tipe.columns = ["Format", "Jumlah"]
             fig_donut = px.pie(
                 df_tipe, values="Jumlah", names="Format", hole=0.55,
-                color_discrete_sequence=["#0284C7", "#6366F1", "#EC4899"] if is_light else ["#38BDF8", "#818CF8", "#F472B6"]
+                color_discrete_sequence=["#0284C7", "#6366F1", "#EC4899"] if st.session_state.is_light else ["#38BDF8", "#818CF8", "#F472B6"]
             )
             fig_donut.update_traces(textfont=dict(color="#FFFFFF", size=14, family="Outfit"))
             fig_donut.update_layout(
@@ -1223,7 +1294,7 @@ elif st.session_state.active_tab == "topik":
             })
             fig_coh = px.line(df_coh, x="Jumlah Topik (k)", y="UMass Coherence", markers=True)
             fig_coh.update_traces(
-                line=dict(color="#0284C7" if is_light else "#38BDF8", width=3),
+                line=dict(color="#0284C7" if st.session_state.is_light else "#38BDF8", width=3),
                 marker=dict(size=9, color="#F43F5E")
             )
             fig_coh.update_layout(
@@ -1286,7 +1357,7 @@ elif st.session_state.active_tab == "topik":
             fig_tag = px.bar(
                 top_tags.sort_values("Frekuensi"),
                 x="Frekuensi", y="Hashtag", orientation="h",
-                color_discrete_sequence=["#0284C7" if is_light else "#38BDF8"]
+                color_discrete_sequence=["#0284C7" if st.session_state.is_light else "#38BDF8"]
             )
             fig_tag.update_layout(
                 template=theme["plotly_template"],
@@ -1321,7 +1392,7 @@ elif st.session_state.active_tab == "topik":
         fig_hm = px.imshow(
             ct_bulan_topik,
             labels=dict(x="Bulan Publikasi", y="Klaster Topik", color="Pangsa (%)"),
-            color_continuous_scale="Blues" if is_light else "RdBu_r",
+            color_continuous_scale="Blues" if st.session_state.is_light else "RdBu_r",
             aspect="auto",
             text_auto=".0f"
         )
@@ -1388,9 +1459,9 @@ elif st.session_state.active_tab == "sentimen":
                     df_sent_melt, x="account", y="Persentase", color="Sentimen", barmode="stack",
                     text=df_sent_melt["Persentase"].round(1).astype(str) + "%",
                     color_discrete_map={
-                        "Positif": "#10B981" if is_light else "#34D399",
-                        "Netral": "#94A3B8" if is_light else "#64748B",
-                        "Negatif": "#E11D48" if is_light else "#F43F5E"
+                        "Positif": "#10B981" if st.session_state.is_light else "#34D399",
+                        "Netral": "#94A3B8" if st.session_state.is_light else "#64748B",
+                        "Negatif": "#E11D48" if st.session_state.is_light else "#F43F5E"
                     },
                     labels={"account": "Instansi", "Persentase": "Proporsi (%)"}
                 )
@@ -1485,10 +1556,10 @@ elif st.session_state.active_tab == "sentimen":
 
     with col_db:
         with st.container(border=True):
-            st.subheader("🗄️ Riwayat Analisis")
+            st.subheader("🗄️ Riwayat Analisis (Database SQLite)")
             df_riwayat = ambil_riwayat()
             if not df_riwayat.empty:
-                kolom_tersedia = [c for c in ["komentar", "sentimen"] if c in df_riwayat.columns]
+                kolom_tersedia = [c for c in ["komentar", "sentimen", "confidence"] if c in df_riwayat.columns]
                 df_riwayat_clean = df_riwayat[kolom_tersedia].copy()
                 rename_map = {
                     "komentar": "Komentar",
