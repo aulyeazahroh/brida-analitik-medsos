@@ -373,19 +373,46 @@ df_posts, df_comments = load_data()
 
 # 5. Live TF-IDF + NMF Topic Modeling & UMass Coherence
 ID_STOPWORDS = {
+    # Kata tugas & penghubung umum
     "yang", "dan", "di", "ke", "dari", "ini", "itu", "untuk", "pada", "dengan", "adalah",
     "sebagai", "dalam", "tidak", "akan", "juga", "atau", "ada", "oleh", "sudah", "saat",
     "bisa", "lebih", "para", "dapat", "telah", "serta", "bagi", "kami", "kita", "anda",
     "mereka", "secara", "agar", "seperti", "karena", "namun", "tetapi", "yakni", "yaitu",
-    "tahun", "hari", "tanggal", "bulan", "waktu", "kegiatan", "acara", "program", "melalui",
+    "bukan", "tapi", "berikut", "jadi", "terus", "hal", "tersebut", "masih", "sangat",
+    "semua", "setiap", "antara", "hingga", "sampai", "lewat", "melalui", "tanpa", "pun",
+    "apa", "siapa", "kapan", "dimana", "bagaimana", "mengapa", "kenapa", "gimana",
+    # Kata pengisi caption Instagram & bahasa Inggris umum
+    "salindia", "slide", "geser", "cek", "simak", "selengkapnya", "link", "bio", "sobat",
+    "halo", "yuk", "mari", "instagram", "ig", "com", "https", "http", "www", "info",
+    "informasi", "bersama", "menjadi", "upaya", "rangka", "menggelar", "melaksanakan",
+    "hadir", "ikut", "cp", "wib", "tahun", "hari", "tanggal", "bulan", "waktu", "kegiatan",
+    "acara", "program", "the", "of", "and", "in", "to", "for", "with", "on", "at", "by",
+    # Nama instansi, gelar, & kata generik birokrasi agar topik spesifik ke substansi
     "bridasurabaya", "bridajatim", "brin", "brida", "kota", "surabaya", "jawa", "timur",
-    "jatim", "indonesia", "riset", "inovasi", "daerah", "badan", "nasional", "sobat",
-    "halo", "yuk", "mari", "simak", "selengkapnya", "link", "bio", "instagram", "ig",
-    "com", "https", "http", "www", "info", "informasi", "bersama", "menjadi", "upaya",
-    "rangka", "menggelar", "melaksanakan", "hadir", "ikut", "cp", "wib"
+    "jatim", "indonesia", "riset", "inovasi", "daerah", "badan", "nasional", "provinsi",
+    "prov", "pemprov", "pemkot", "kepala", "bapak", "ibu", "dr", "prof", "ir", "drs",
+    "andriyanto", "masyarakat", "publik", "pelayanan", "semangat", "nyata", "dukung",
+    "mendukung", "tingkatkan", "meningkatkan", "pengembangan", "pembangunan", "kerja"
 }
 
-def compute_umass_coherence(dtm, feature_names, components_matrix, top_n=8):
+def assign_semantic_topic_label(top_words, t_idx):
+    words_set = set(top_words)
+    joined = " ".join(top_words)
+    if any(k in words_set for k in ["mangrove", "kebun", "raya", "konservasi", "tanam", "eko", "eco", "run"]):
+        return "Kebun Raya Mangrove & Edukasi"
+    if any(k in words_set for k in ["inovboyo", "kompetisi", "lomba", "inotek", "penghargaan", "karya", "finalis"]):
+        return "INOVBOYO & Kompetisi Inovasi"
+    if any(k in words_set for k in ["iise", "pameran", "expo", "exhibition", "booth", "showcase", "teknologi"]):
+        return "IISE 2026 & Pameran Inovasi"
+    if any(k in words_set for k in ["kebijakan", "policy", "brief", "kajian", "regulasi", "rekomendasi", "perda", "forum"]):
+        return "Kebijakan & Policy Brief Jatim"
+    if any(k in words_set for k in ["selamat", "memperingati", "merayakan", "hari", "nasional", "hut", "dirgahayu", "ramadan", "idul"]):
+        return "Ucapan Hari Besar & Kelembagaan"
+    if any(k in words_set for k in ["peneliti", "sains", "nuklir", "antariksa", "hayati", "energi", "pangan", "kesehatan"]):
+        return "Riset, Sains & Isu Nasional"
+    return f"Klaster Tematik {t_idx + 1} ({', '.join(top_words[:2]).title()})"
+
+def compute_umass_coherence(dtm, components_matrix, top_n=8):
     bin_dtm = (dtm > 0).astype(int)
     doc_freq = np.asarray(bin_dtm.sum(axis=0)).ravel()
     coherences = []
@@ -410,10 +437,10 @@ def run_topic_modeling_pipeline(captions_series):
         for c in captions_series
     ]
     tfidf_vec = TfidfVectorizer(
-        max_features=1200,
-        min_df=3,
-        max_df=0.85,
-        ngram_range=(1, 2),
+        max_features=1500,
+        min_df=4,
+        max_df=0.70,
+        ngram_range=(1, 1),
         stop_words=list(ID_STOPWORDS)
     )
     X_tfidf = tfidf_vec.fit_transform(cleaned_docs)
@@ -427,10 +454,10 @@ def run_topic_modeling_pipeline(captions_series):
     models_by_k = {}
 
     for k in k_candidates:
-        nmf = NMF(n_components=k, random_state=42, init="nndsvda", max_iter=300)
+        nmf = NMF(n_components=k, random_state=42, init="nndsvda", max_iter=400)
         W = nmf.fit_transform(X_tfidf)
         H = nmf.components_
-        coh = compute_umass_coherence(X_count, feature_names, H, top_n=8)
+        coh = compute_umass_coherence(X_count, H, top_n=8)
         coherence_scores[k] = round(coh, 4)
         models_by_k[k] = (W, H)
 
@@ -980,17 +1007,29 @@ elif st.session_state.active_tab == "topik":
     df_topic_assign = df_posts[["account", "bulan", "eng_pct"]].copy()
     df_topic_assign["topic_idx"] = W_mat.argmax(axis=1)
 
-    topic_labels = {}
+ topic_labels = {}
     topic_summary_rows = []
+    used_names = {}
     for t_idx in range(selected_k):
-        top_word_indices = H_mat[t_idx].argsort()[::-1][:6]
+        top_word_indices = H_mat[t_idx].argsort()[::-1][:7]
         top_words = [feature_names[i] for i in top_word_indices]
-        label_str = f"Topik {t_idx + 1}: {', '.join(top_words[:3])}"
+        base_label = assign_semantic_topic_label(top_words, t_idx)
+
+        # Pastikan tidak ada dua klaster dengan nama persis sama
+        if base_label in used_names:
+            used_names[base_label] += 1
+            semantic_name = f"{base_label} ({used_names[base_label]})"
+        else:
+            used_names[base_label] = 1
+            semantic_name = base_label
+
+        label_str = f"T{t_idx + 1} • {semantic_name}"
         topic_labels[t_idx] = label_str
 
         sub_t = df_topic_assign[df_topic_assign["topic_idx"] == t_idx]
         topic_summary_rows.append({
-            "Klaster Topik": f"Topik {t_idx + 1}",
+            "Kode": f"T{t_idx + 1}",
+            "Label Topik Strategis": semantic_name,
             "Kata Kunci Utama (TF-IDF NMF)": ", ".join(top_words),
             "Jumlah Post": len(sub_t),
             "Median Persentil Eng (%)": round(float(sub_t["eng_pct"].median()), 1) if not sub_t.empty else 0.0
